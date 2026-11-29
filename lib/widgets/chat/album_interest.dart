@@ -259,20 +259,14 @@ class _Card extends StatelessWidget {
 }
 
 /// In the chat, centred like a note (not a bubble): a beating heart and
-/// "Sam loves your album ✨" (to the album's owner, with a quiet 'Say hi'),
-/// or, to me, "You sent a little spark ✨".
+/// "Sam is interested in your album" (to the album's owner), or, to me,
+/// "You told Sam you're interested".
 class AlbumInterestCard extends StatefulWidget {
   const AlbumInterestCard(
-      {super.key,
-      required this.message,
-      required this.otherName,
-      this.onSayHi});
+      {super.key, required this.message, required this.otherName});
 
   final ChatMessage message;
   final String otherName;
-
-  /// Theirs: starts a hello in the message box.
-  final VoidCallback? onSayHi;
 
   @override
   State<AlbumInterestCard> createState() => _AlbumInterestCardState();
@@ -326,19 +320,6 @@ class _AlbumInterestCardState extends State<AlbumInterestCard>
                     fontSize: 13.5, fontWeight: FontWeight.w600)),
           ),
         ]),
-        if (!mine && widget.onSayHi != null)
-          TextButton(
-            key: const Key('albumInterestSayHi'),
-            style: TextButton.styleFrom(
-                foregroundColor: HuntrColors.orange,
-                visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(
-                    fontFamily: huntrFontFamily,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700)),
-            onPressed: widget.onSayHi,
-            child: const Text('Say hi'),
-          ),
       ]),
     );
   }

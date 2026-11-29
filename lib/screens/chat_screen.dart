@@ -1134,15 +1134,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// "Say hi" on their interest: a hello in the message box, ready to send.
-  void _sayHi() {
-    if (_input.text.trim().isEmpty) {
-      _input.text = 'Hi';
-      _input.selection = TextSelection.collapsed(offset: _input.text.length);
-    }
-    _inputFocus.requestFocus();
-  }
-
   /// Trades whose prompt I put away for now (it's still asked: it comes
   /// back when the chat opens again).
   final Set<int> _hiddenInterest = {};
@@ -1885,11 +1876,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           const SizedBox.shrink(),
                                         ChatMessageType.albumInterest =>
                                           AlbumInterestCard(
-                                              message: m,
-                                              otherName: p.name,
-                                              onSayHi: blocked || closed != null
-                                                  ? null
-                                                  : _sayHi),
+                                              message: m, otherName: p.name),
                                         ChatMessageType.guestJoined =>
                                           GuestJoinedCard(
                                               fromMe: m.fromMe, name: p.name),

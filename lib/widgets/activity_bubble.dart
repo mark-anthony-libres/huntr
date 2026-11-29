@@ -31,7 +31,7 @@ class ActivityBubble extends StatelessWidget {
     final said = activity.viewed
         ? '${name ?? 'Someone'} viewed your profile'
         : '${name ?? 'Someone'} tapped you';
-    final photo = small ? 30.0 : 42.0;
+    final photo = small ? 42.0 : 52.0;
     return AnimatedOpacity(
       opacity: visible ? 1 : 0,
       duration: const Duration(milliseconds: 220),
@@ -47,34 +47,40 @@ class ActivityBubble extends StatelessWidget {
             child: Material(
               key: const Key('activityBubble'),
               color: HuntrColors.surfaceHigh,
-              // no shadow: just a light edge
-              elevation: 0,
+              // an accent edge, so it stands out over the page
+              elevation: 4,
+              shadowColor: Colors.black54,
               shape: StadiumBorder(
-                  side:
-                      BorderSide(color: Colors.white.withValues(alpha: 0.12))),
+                  side: BorderSide(color: HuntrColors.orange, width: 1.5)),
               child: InkWell(
                 customBorder: const StadiumBorder(),
                 onTap: onTap,
                 child: Padding(
                   padding: small
-                      ? const EdgeInsets.fromLTRB(3, 3, 9, 3)
-                      : const EdgeInsets.fromLTRB(5, 5, 12, 5),
+                      ? const EdgeInsets.fromLTRB(4, 4, 12, 4)
+                      : const EdgeInsets.fromLTRB(5, 5, 14, 5),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    // who: their photo, or a blank portrait
-                    person == null
-                        ? Container(
-                            key: const Key('activityBubbleBlank'),
-                            width: photo,
-                            height: photo,
-                            decoration: const BoxDecoration(
-                                color: HuntrColors.night,
-                                shape: BoxShape.circle),
-                            child: Icon(Icons.person_rounded,
-                                color: HuntrColors.muted, size: photo * 0.66),
-                          )
-                        : Avatar(
-                            profile: person, size: photo, showOnline: false),
-                    SizedBox(width: small ? 6 : 10),
+                    // who: their photo, or a blank portrait, in an accent ring
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: HuntrColors.accentGradient),
+                      child: person == null
+                          ? Container(
+                              key: const Key('activityBubbleBlank'),
+                              width: photo,
+                              height: photo,
+                              decoration: const BoxDecoration(
+                                  color: HuntrColors.night,
+                                  shape: BoxShape.circle),
+                              child: Icon(Icons.person_rounded,
+                                  color: HuntrColors.muted, size: photo * 0.66),
+                            )
+                          : Avatar(
+                              profile: person, size: photo, showOnline: false),
+                    ),
+                    SizedBox(width: small ? 8 : 10),
                     // what: viewed (an eye) or tapped (a hand)
                     Icon(
                         activity.viewed
@@ -85,7 +91,7 @@ class ActivityBubble extends StatelessWidget {
                             : 'activityBubbleTapped'),
                         color:
                             activity.viewed ? Colors.white : HuntrColors.orange,
-                        size: small ? 16 : 22),
+                        size: small ? 22 : 26),
                   ]),
                 ),
               ),

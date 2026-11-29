@@ -109,6 +109,7 @@ class _MeScreenState extends State<MeScreen> {
                   name: app.myName.isEmpty ? 'You' : app.myName,
                   age: app.myAge,
                   bio: app.myBio,
+                  verified: app.myVerified,
                   photos: app.profilePhotos,
                   maxPhotos: app.maxProfilePhotos,
                   placeholder:

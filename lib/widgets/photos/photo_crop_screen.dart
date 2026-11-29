@@ -271,13 +271,11 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
       ),
       body: SafeArea(
         child: LayoutBuilder(builder: (context, box) {
-          // room for the tools too, when there are some (the same either
-          // way, so the photo doesn't move when they open)
+          // as big as fits with the hint, zoom and Use photo (the full
+          // width on a phone); the same with the tools open, so the photo
+          // doesn't move: then the page scrolls when they don't fit
           final viewport = math
-              .min(
-                  math.min(box.maxWidth - 32,
-                      box.maxHeight - (widget.editable ? 400 : 230)),
-                  560.0)
+              .min(math.min(box.maxWidth - 32, box.maxHeight - 230), 560.0)
               .clamp(160.0, 560.0);
           if (_viewport != viewport) {
             _viewport = viewport;
@@ -369,20 +367,34 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
                   ),
                 ]),
               ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: _editing
-                      ? _toolbar()
-                      : FilledButton(
-                          key: const Key('photoCropConfirm'),
-                          style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52)),
-                          onPressed: _confirm,
-                          child: Text(widget.confirmLabel),
+              // Use photo at the bottom; the tools under the zoom,
+              // scrolling on their own when they need more room (not the
+              // photo: dragging it moves it)
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, below) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: below.maxHeight),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: _editing
+                                ? _toolbar()
+                                : FilledButton(
+                                    key: const Key('photoCropConfirm'),
+                                    style: FilledButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(52)),
+                                    onPressed: _confirm,
+                                    child: Text(widget.confirmLabel),
+                                  ),
+                          ),
                         ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -451,17 +463,17 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
               key: Key('photoTool-${which.name}'),
               onTap: () => setState(() => _tool = which),
               child: SizedBox(
-                height: 72,
+                height: 58,
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(icon,
-                          size: 26,
+                          size: 22,
                           color: on ? HuntrColors.orange : Colors.white),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(label,
                           style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: on ? HuntrColors.orange : Colors.white)),
                     ]),
@@ -472,7 +484,8 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
       );
     }
 
-    const label = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+    const label = TextStyle(
+        fontSize: 13, fontWeight: FontWeight.w700, color: HuntrColors.muted);
     final size = _tool == _Tool.draw ? _drawSize : _blurSize;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -484,7 +497,7 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
           tool(_Tool.blur, Icons.blur_on_rounded, 'Blur'),
           Container(
               width: 1,
-              height: 48,
+              height: 40,
               margin: const EdgeInsets.only(right: 10),
               color: HuntrColors.border),
           Column(children: [
@@ -492,7 +505,7 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
               key: const Key('photoEditUndo'),
               tooltip: 'Undo',
               icon: Icons.undo_rounded,
-              height: 34,
+              height: 27,
               onPressed: _strokes.isEmpty ? null : _undo,
             ),
             const SizedBox(height: 4),
@@ -500,15 +513,15 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
               key: const Key('photoEditRedo'),
               tooltip: 'Redo',
               icon: Icons.redo_rounded,
-              height: 34,
+              height: 27,
               onPressed: _undone.isEmpty ? null : _redo,
             ),
           ]),
         ]),
         if (_tool == _Tool.draw) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           const Text('Colour', style: label),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -521,8 +534,8 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
                     onTap: () => setState(() => _color = color),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
-                      width: 34,
-                      height: 34,
+                      width: 30,
+                      height: 30,
                       decoration: BoxDecoration(
                         color: color,
                         shape: BoxShape.circle,
@@ -539,7 +552,7 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
           ),
         ],
         if (_tool != _Tool.move) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Row(children: [
             const Expanded(child: Text('Brush size', style: label)),
             Text('${size.round()} px',
@@ -570,8 +583,8 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
             ),
             // the brush as it paints
             Container(
-              width: 44,
-              height: 44,
+              width: 40,
+              height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: HuntrColors.surfaceHigh,

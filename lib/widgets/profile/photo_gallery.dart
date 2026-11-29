@@ -7,6 +7,11 @@ import '../network_photo.dart';
 import '../photo.dart';
 import '../photos/viewer_controls.dart';
 
+/// Profile photo carousels (a profile, and mine on Me) move on this often,
+/// with a slide this long.
+const photoCarouselEvery = Duration(seconds: 4);
+const photoCarouselSlide = Duration(milliseconds: 350);
+
 class _PhotoGalleryState extends State<PhotoGallery> {
   int _page = 0;
   late final PageController _pages = widget.controller ?? PageController();
@@ -15,7 +20,6 @@ class _PhotoGalleryState extends State<PhotoGallery> {
   /// gallery is touched (then it's theirs to move).
   Timer? _carousel;
   bool _touched = false;
-  static const _carouselEvery = Duration(seconds: 4);
 
   @override
   void didChangeDependencies() {
@@ -41,12 +45,15 @@ class _PhotoGalleryState extends State<PhotoGallery> {
         MediaQuery.disableAnimationsOf(context)) {
       return;
     }
-    _carousel = Timer.periodic(_carouselEvery, (_) {
+    _carousel = Timer.periodic(photoCarouselEvery, (_) {
       final count = widget.profile.photoUrls.length;
       if (!_pages.hasClients || count < 2) return;
       final next = (_page + 1) % count;
       _pages.animateToPage(next,
-          duration: Duration(milliseconds: next == 0 ? 450 : 350),
+          // back to the first: a touch longer
+          duration: next == 0
+              ? const Duration(milliseconds: 450)
+              : photoCarouselSlide,
           curve: Curves.easeInOut);
     });
   }
@@ -148,47 +155,15 @@ class _PhotoGalleryState extends State<PhotoGallery> {
           Positioned(
             left: 14,
             bottom: 14,
-            child: IgnorePointer(
-              child: Container(
-                key: const Key('galleryCounter'),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.photo_outlined,
-                      size: 17, color: Colors.white),
-                  const SizedBox(width: 7),
-                  Text('${_page + 1} / $count',
-                      style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-            ),
+            child: PhotoCounter(
+                key: const Key('galleryCounter'), page: _page, count: count),
           ),
         if (count > 1)
           Positioned(
             left: 16,
             right: 16,
             top: MediaQuery.paddingOf(context).top + 6,
-            child: IgnorePointer(
-              child: Row(children: [
-                for (var i = 0; i < count; i++)
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white
-                            .withValues(alpha: i == _page ? 0.95 : 0.35),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-              ]),
-            ),
+            child: PhotoPageBars(page: _page, count: count),
           ),
         if (albums > 0)
           Positioned(
@@ -267,4 +242,60 @@ class PhotoGallery extends StatefulWidget {
 
   @override
   State<PhotoGallery> createState() => _PhotoGalleryState();
+}
+
+/// Over a photo carousel, at the top: a thin bar per photo, the one shown
+/// bright.
+class PhotoPageBars extends StatelessWidget {
+  const PhotoPageBars({super.key, required this.page, required this.count});
+
+  final int page;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Row(children: [
+        for (var i = 0; i < count; i++)
+          Expanded(
+            child: Container(
+              height: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: i == page ? 0.95 : 0.35),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Over a photo carousel: which photo, of how many ("2 / 5").
+class PhotoCounter extends StatelessWidget {
+  const PhotoCounter({super.key, required this.page, required this.count});
+
+  final int page;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.photo_outlined, size: 17, color: Colors.white),
+          const SizedBox(width: 7),
+          Text('${page + 1} / $count',
+              style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+    );
+  }
 }

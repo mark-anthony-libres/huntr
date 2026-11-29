@@ -6,6 +6,9 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import '../../models/models.dart';
 import '../../theme.dart';
 import '../photos/cached_photo_image.dart';
+import '../profile/photo_gallery.dart'
+    show PhotoCounter, PhotoPageBars, photoCarouselEvery, photoCarouselSlide;
+import '../verified_badge.dart';
 
 /// The top of Me: my photos big (swipe through them), my story on top, my
 /// name and bio over the bottom with Edit profile and Preview, and a row of
@@ -22,11 +25,15 @@ class MeProfileCard extends StatefulWidget {
     required this.story,
     required this.onEdit,
     required this.onPreview,
+    this.verified = false,
   });
 
   final String name;
   final int age;
   final String bio;
+
+  /// The blue check by my name.
+  final bool verified;
 
   /// My profile photos, the main one first.
   final List<ProfilePhoto> photos;
@@ -48,8 +55,6 @@ class MeProfileCard extends StatefulWidget {
 
 class _MeProfileCardState extends State<MeProfileCard> {
   /// How often the photos move on by themselves.
-  static const _every = Duration(seconds: 2);
-  static const _slide = Duration(milliseconds: 400);
 
   final _pages = PageController();
 
@@ -88,7 +93,7 @@ class _MeProfileCardState extends State<MeProfileCard> {
   /// Starts the clock again (after a touch, so it doesn't jump right away).
   void _restart() {
     _timer?.cancel();
-    _timer = Timer.periodic(_every, (_) {
+    _timer = Timer.periodic(photoCarouselEvery, (_) {
       // not while another screen covers Me, or with one photo
       if (_count > 1 &&
           _pages.hasClients &&
@@ -98,8 +103,8 @@ class _MeProfileCardState extends State<MeProfileCard> {
     });
   }
 
-  void _go(int page) =>
-      _pages.animateToPage(page, duration: _slide, curve: Curves.easeInOut);
+  void _go(int page) => _pages.animateToPage(page,
+      duration: photoCarouselSlide, curve: Curves.easeInOut);
 
   /// Shows photo [index] (from the row of photos).
   void _show(int index) {
@@ -123,8 +128,7 @@ class _MeProfileCardState extends State<MeProfileCard> {
           decoration: BoxDecoration(
             color: HuntrColors.surface,
             borderRadius: BorderRadius.circular(26),
-            border:
-                Border.all(color: HuntrColors.orange.withValues(alpha: 0.6)),
+            border: Border.all(color: HuntrColors.border),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(fit: StackFit.expand, children: [
@@ -132,9 +136,11 @@ class _MeProfileCardState extends State<MeProfileCard> {
               widget.placeholder
             else
               // swipe, drag with a mouse, or tap the left or right side;
-              // a touch holds the clock
+              // holding it pauses; letting go starts the clock again
               Listener(
-                onPointerDown: (_) => _restart(),
+                onPointerDown: (_) => _timer?.cancel(),
+                onPointerUp: (_) => _restart(),
+                onPointerCancel: (_) => _restart(),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: (tap) =>
@@ -161,19 +167,29 @@ class _MeProfileCardState extends State<MeProfileCard> {
                 name: widget.name,
                 age: widget.age,
                 bio: widget.bio,
+                verified: widget.verified,
                 onEdit: widget.onEdit,
                 onPreview: widget.onPreview,
               ),
             ),
-            if (photos.length > 1)
+            // as on a profile: a bar per photo, and which one
+            if (photos.length > 1) ...[
               Positioned(
-                top: 12,
-                left: 12,
-                child: _Count(
-                    key: const Key('mePhotoCount'),
-                    text: '${_photo + 1} of ${photos.length}'),
+                left: 16,
+                right: 16,
+                top: 10,
+                child: PhotoPageBars(page: _photo, count: photos.length),
               ),
-            Positioned(top: 12, right: 12, child: widget.story),
+              Positioned(
+                top: 22,
+                left: 12,
+                child: PhotoCounter(
+                    key: const Key('mePhotoCount'),
+                    page: _photo,
+                    count: photos.length),
+              ),
+            ],
+            Positioned(top: 22, right: 12, child: widget.story),
           ]),
         ),
         const SizedBox(height: 12),
@@ -196,12 +212,18 @@ class _NameAndActions extends StatelessWidget {
     required this.bio,
     required this.onEdit,
     required this.onPreview,
+    required this.verified,
   });
 
   final String name;
   final int age;
   final String bio;
+  final bool verified;
   final VoidCallback onEdit;
+
+  static const _textShadow = [
+    Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 1)),
+  ];
   final VoidCallback onPreview;
 
   @override
@@ -216,9 +238,14 @@ class _NameAndActions extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                // clear at the top, then dark enough behind the text for
+                // any photo (a bright one too)
+                stops: const [0, 0.3, 0.55, 1],
                 colors: [
                   HuntrColors.night.withValues(alpha: 0),
-                  HuntrColors.night.withValues(alpha: 0.95),
+                  HuntrColors.night.withValues(alpha: 0.7),
+                  HuntrColors.night.withValues(alpha: 0.9),
+                  HuntrColors.night.withValues(alpha: 0.98),
                 ],
               ),
             ),
@@ -226,21 +253,24 @@ class _NameAndActions extends StatelessWidget {
         ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 56, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 96, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // a long name shortens; the age always shows
             DefaultTextStyle.merge(
               style: const TextStyle(
-                  fontSize: 28,
+                  fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white),
+                  color: Colors.white,
+                  shadows: _textShadow),
               child: Row(children: [
-                Flexible(
-                    child: Text(name,
-                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                Flexible(child: _ShortName(name)),
                 Text(', $age'),
+                if (verified) ...[
+                  const SizedBox(width: 8),
+                  VerifiedBadge(key: const Key('meVerified'), name: name),
+                ],
               ]),
             ),
             const SizedBox(height: 6),
@@ -265,9 +295,10 @@ class _NameAndActions extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.78),
-                      fontSize: 14.5,
-                      height: 1.4)),
+                      color: Colors.white.withValues(alpha: 0.88),
+                      fontSize: 13.5,
+                      height: 1.4,
+                      shadows: _textShadow)),
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
@@ -284,12 +315,14 @@ class _NameAndActions extends StatelessWidget {
                       shadowColor: Colors.transparent,
                       foregroundColor: Colors.black,
                       minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      iconSize: 17,
                       textStyle: const TextStyle(
                           fontFamily: huntrFontFamily,
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800),
                     ),
-                    icon: const Icon(Icons.edit, size: 18),
+                    icon: const Icon(Icons.edit),
                     label: const Text('Edit profile',
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
@@ -304,14 +337,16 @@ class _NameAndActions extends StatelessWidget {
                     foregroundColor: Colors.white,
                     backgroundColor: HuntrColors.night.withValues(alpha: 0.7),
                     minimumSize: const Size.fromHeight(48),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    iconSize: 17,
                     side:
                         BorderSide(color: Colors.white.withValues(alpha: 0.22)),
                     textStyle: const TextStyle(
                         fontFamily: huntrFontFamily,
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700),
                   ),
-                  icon: const Icon(Icons.visibility_outlined, size: 18),
+                  icon: const Icon(Icons.visibility_outlined),
                   label: const Text('Preview',
                       maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
@@ -324,32 +359,48 @@ class _NameAndActions extends StatelessWidget {
   }
 }
 
-/// "2 of 4": which photo is showing.
-class _Count extends StatelessWidget {
-  const _Count({super.key, required this.text});
+/// A name on one line, shortened with "…" when it doesn't fit, and only as
+/// wide as what's shown (so what follows sits right after it; a Text with
+/// an ellipsis takes all the room it's given).
+class _ShortName extends StatelessWidget {
+  const _ShortName(this.name);
 
-  final String text;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: ShapeDecoration(
-        color: HuntrColors.night.withValues(alpha: 0.6),
-        shape: StadiumBorder(
-            side: BorderSide(color: Colors.white.withValues(alpha: 0.18))),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.photo_library_outlined, size: 15, color: Colors.white),
-        const SizedBox(width: 6),
-        Text(text,
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700)),
-      ]),
-    );
+    return LayoutBuilder(builder: (context, box) {
+      final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1);
+      bool fits(String text) {
+        painter
+          ..text =
+              TextSpan(text: text, style: DefaultTextStyle.of(context).style)
+          ..layout();
+        return painter.width <= box.maxWidth;
+      }
+
+      var shown = name;
+      if (!fits(name)) {
+        // the most characters that fit with the "…"
+        final chars = name.characters.toList();
+        String cut(int n) => '${chars.take(n).join().trimRight()}…';
+        var low = 0, high = chars.length - 1;
+        while (low < high) {
+          final mid = (low + high + 1) ~/ 2;
+          if (fits(cut(mid))) {
+            low = mid;
+          } else {
+            high = mid - 1;
+          }
+        }
+        shown = cut(low);
+      }
+      painter.dispose();
+      return Text(shown, maxLines: 1, softWrap: false);
+    });
   }
 }
 
