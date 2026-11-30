@@ -26,7 +26,12 @@ class MeProfileCard extends StatefulWidget {
     required this.onEdit,
     required this.onPreview,
     this.verified = false,
+    this.showPhotoRow = true,
   });
+
+  /// The row of my photos under the big one (off where my photos are
+  /// shown beside it: Me on a wide screen).
+  final bool showPhotoRow;
 
   final String name;
   final int age;
@@ -192,14 +197,17 @@ class _MeProfileCardState extends State<MeProfileCard> {
             Positioned(top: 22, right: 12, child: widget.story),
           ]),
         ),
-        const SizedBox(height: 12),
-        _PhotoRow(
-          photos: photos,
-          canAdd: widget.maxPhotos == null || photos.length < widget.maxPhotos!,
-          selected: _photo,
-          onOpen: _show,
-          onAdd: widget.onEdit,
-        ),
+        if (widget.showPhotoRow) ...[
+          const SizedBox(height: 12),
+          _PhotoRow(
+            photos: photos,
+            canAdd:
+                widget.maxPhotos == null || photos.length < widget.maxPhotos!,
+            selected: _photo,
+            onOpen: _show,
+            onAdd: widget.onEdit,
+          ),
+        ],
       ]);
     });
   }
