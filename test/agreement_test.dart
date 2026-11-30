@@ -236,6 +236,9 @@ void main() {
                 of: find.byKey(const Key('settingsList')),
                 matching: find.byType(Scrollable))
             .first);
+    // (the row can be built just below the screen: bring it onto it)
+    await tester.ensureVisible(find.byKey(const Key('openAgreement')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('openAgreement')));
     await tester.pumpAndSettle();
     expect(find.text('Huntr Terms'), findsOneWidget);
