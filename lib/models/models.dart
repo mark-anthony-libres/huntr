@@ -366,6 +366,7 @@ class Profile {
     this.albums = const [],
     this.backendId,
     this.distanceHidden = false,
+    this.distanceExact = true,
     this.isNew = false,
     this.blockedByMe = false,
     this.blockedMe = false,
@@ -442,6 +443,8 @@ class Profile {
       ageHidden: json['age'] == null,
       distanceKm: distance ?? 0,
       distanceHidden: distance == null,
+      // false: approximate (to their blurred spot; always on the map)
+      distanceExact: json['distance_exact'] as bool? ?? true,
       bio: json['bio'] as String? ?? '',
       interests: const [],
       lookingFor: {
@@ -522,6 +525,7 @@ class Profile {
   /// null when they hide it or it isn't known.
   String? get approximateDistanceLabel {
     if (distanceHidden) return null;
+    if (!distanceExact && distanceKm < 1) return 'Under 1 km away';
     final km = distanceKm;
     final shown = km >= 10
         ? km.round().toString()
@@ -545,6 +549,10 @@ class Profile {
 
   /// They chose not to show their distance (still listed in distance order).
   final bool distanceHidden;
+
+  /// They show their exact distance; false: approximate ("Under 1 km away"
+  /// when close).
+  final bool distanceExact;
 
   /// Joined in the last week (a "New" badge).
   final bool isNew;
@@ -578,6 +586,7 @@ class Profile {
         albums: albums,
         backendId: backendId,
         distanceHidden: distanceHidden,
+        distanceExact: distanceExact,
         isNew: isNew,
         blockedByMe: blockedByMe,
         blockedMe: blockedMe,
@@ -686,7 +695,9 @@ class Profile {
 
   String get distanceLabel {
     if (distanceHidden) return 'Distance hidden';
-    // Exact, as decided: metres under 1 km, otherwise km to 2 decimals.
+    // their choice: approximate ("Under 1 km away", "2.5 km away")
+    if (!distanceExact) return approximateDistanceLabel!;
+    // exact: metres under 1 km, otherwise km to 2 decimals
     if (distanceKm < 1) return '${(distanceKm * 1000).round()} m away';
     return '${distanceKm.toStringAsFixed(2)} km away';
   }

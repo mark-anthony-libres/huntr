@@ -173,6 +173,7 @@ class PrivacySettings {
       {this.showOnline = true,
       this.showDistance = true,
       this.showOnMap = true,
+      this.showExactDistance = true,
       this.anonymousMessaging = true,
       this.notifyTaps = true,
       this.notifyMessages = true,
@@ -185,6 +186,7 @@ class PrivacySettings {
         showOnline: json['show_online'] as bool? ?? true,
         showDistance: json['show_distance'] as bool? ?? true,
         showOnMap: json['show_on_map'] as bool? ?? true,
+        showExactDistance: json['show_exact_distance'] as bool? ?? true,
         anonymousMessaging:
             json['anonymous_messaging_enabled'] as bool? ?? true,
         notifyTaps: json['notify_taps'] as bool? ?? true,
@@ -199,6 +201,10 @@ class PrivacySettings {
 
   /// Shown on Explore's map (blurred; only while showing my distance too).
   final bool showOnMap;
+
+  /// Others see my exact distance (on by default; only while showing my
+  /// distance); off: approximate. The map is always approximate.
+  final bool showExactDistance;
 
   /// I may send anonymous messages (Settings > Anonymous messaging).
   final bool anonymousMessaging;
@@ -916,6 +922,7 @@ Future<PrivacySettings> updateMyPrivacy({
   bool? showOnline,
   bool? showDistance,
   bool? showOnMap,
+  bool? showExactDistance,
   bool? notifyTaps,
   bool? notifyMessages,
   bool? notifyStoryReplies,
@@ -932,6 +939,8 @@ Future<PrivacySettings> updateMyPrivacy({
           if (showOnline != null) 'show_online': showOnline,
           if (showDistance != null) 'show_distance': showDistance,
           if (showOnMap != null) 'show_on_map': showOnMap,
+          if (showExactDistance != null)
+            'show_exact_distance': showExactDistance,
           if (notifyTaps != null) 'notify_taps': notifyTaps,
           if (notifyMessages != null) 'notify_messages': notifyMessages,
           if (notifyStoryReplies != null)

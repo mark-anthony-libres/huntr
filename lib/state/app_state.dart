@@ -135,6 +135,10 @@ class AppState extends ChangeNotifier {
   /// On Explore's map (blurred), while showing my distance too.
   bool showOnMap = true;
 
+  /// Others see my exact distance (on by default, while showing my
+  /// distance); off: approximate.
+  bool showExactDistance = true;
+
   /// I may send anonymous messages (Settings); the backend enforces it.
   bool anonymousMessaging = true;
 
@@ -423,7 +427,8 @@ class AppState extends ChangeNotifier {
       Set<LookingFor>? lookingFor,
       bool? distance,
       bool? online,
-      bool? onMap}) {
+      bool? onMap,
+      bool? exactDistance}) {
     if (name != null) myName = name.trim();
     if (bio != null) myBio = bio.trim();
     if (age != null) myAge = age;
@@ -431,6 +436,7 @@ class AppState extends ChangeNotifier {
     if (distance != null) showDistance = distance;
     if (online != null) showOnline = online;
     if (onMap != null) showOnMap = onMap;
+    if (exactDistance != null) showExactDistance = exactDistance;
     notifyListeners();
   }
 

@@ -36,6 +36,7 @@ class _FakeProfiles extends ProfileService {
       {bool? showOnline,
       bool? showDistance,
       bool? showOnMap,
+      bool? showExactDistance,
       bool? notifyTaps,
       bool? notifyMessages,
       bool? notifyStoryReplies,

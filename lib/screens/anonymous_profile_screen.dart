@@ -276,7 +276,9 @@ class _Hero extends StatelessWidget {
                     if (distance ??
                             (profile.distanceKm == null
                                 ? null
-                                : 'About ${profile.distanceKm} km away')
+                                : profile.distanceKm == 0
+                                    ? 'Under 1 km away'
+                                    : 'About ${profile.distanceKm} km away')
                         case final far?)
                       _Pill(
                         key: const Key('anonymousDistance'),

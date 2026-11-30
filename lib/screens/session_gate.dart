@@ -125,6 +125,7 @@ class _SessionGateState extends State<SessionGate> {
         online: profile.privacy.showOnline,
         distance: profile.privacy.showDistance,
         onMap: profile.privacy.showOnMap,
+        exactDistance: profile.privacy.showExactDistance,
       );
       app.myStats = profile.stats;
       app.setHasPlace(profile.hasPlace);
