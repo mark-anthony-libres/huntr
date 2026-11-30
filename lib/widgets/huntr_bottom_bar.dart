@@ -232,8 +232,10 @@ class _SideItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? HuntrColors.orange : HuntrColors.muted;
+    // the bubble beside Taps (home_shell) follows the anchor: in the wide
+    // sidebar the whole row, so it sits past the label, never over it
     final icon = _anchored(
-      item.anchor,
+      wide ? null : item.anchor,
       Badge(
         isLabelVisible: item.badge > 0,
         label: Text('${item.badge}'),
@@ -252,7 +254,7 @@ class _SideItem extends StatelessWidget {
         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       ),
     );
-    return Semantics(
+    final row = Semantics(
       selected: selected,
       button: true,
       child: Material(
@@ -279,6 +281,7 @@ class _SideItem extends StatelessWidget {
         ),
       ),
     );
+    return wide ? _anchored(item.anchor, row) : row;
   }
 }
 
