@@ -684,11 +684,12 @@ class Profile {
         .toUpperCase();
   }
 
+  /// Never exact (the backend measures to a blurred spot): "Under 1 km
+  /// away", "2.5 km away", "12 km away".
   String get distanceLabel {
     if (distanceHidden) return 'Distance hidden';
-    // Exact, as decided: metres under 1 km, otherwise km to 2 decimals.
-    if (distanceKm < 1) return '${(distanceKm * 1000).round()} m away';
-    return '${distanceKm.toStringAsFixed(2)} km away';
+    if (distanceKm < 1) return 'Under 1 km away';
+    return approximateDistanceLabel!;
   }
 
   String activeLabel(DateTime now) {

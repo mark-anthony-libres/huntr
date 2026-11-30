@@ -43,3 +43,7 @@ Thumbs.db
 
 # the downloadable Android app (tool/release_apk.sh), uploaded with the site
 /web/download/*.apk
+
+# build settings (keys): kept on this computer only; env/example.json shows them
+env/*.json
+!env/example.json

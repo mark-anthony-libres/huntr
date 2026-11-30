@@ -1,0 +1,8 @@
+{
+  "BACKEND_URL": "http://localhost:18000/api",
+  "MAP_ENABLED": true,
+  "MAPTILER_KEY": "",
+  "MAP_FALLBACK_URL": "",
+  "MAP_FALLBACK_ATTRIBUTION": "",
+  "MAP_FALLBACK_MAX_ZOOM": 18
+}

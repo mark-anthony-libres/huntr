@@ -40,7 +40,7 @@ flutter test
 
 ### Which backend the app talks to
 
-The backend URL comes from a `--dart-define-from-file` file in `env/`:
+The backend URL comes from a `--dart-define-from-file` file in `env/`. These files hold keys, so git doesn't track them: on a new computer, copy `env/example.json` to each name below and fill in the values.
 
 | File | Backend | Used by |
 |---|---|---|
