@@ -14,7 +14,7 @@ typedef PhotoAction = Future<bool> Function(ProfilePhoto photo);
 typedef PhotoEditAction = Future<ProfilePhoto?> Function(ProfilePhoto photo);
 
 /// Full-screen viewer for my photos: swipe left/right between them, with
-/// Set as default, Edit / Crop and Remove for the one on screen. It follows
+/// Make main photo, Edit and Remove for the one on screen. It follows
 /// the photo list in [AppState], so changes show up right away.
 class PhotoViewerScreen extends StatefulWidget {
   const PhotoViewerScreen({
@@ -237,38 +237,43 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                     PageDots(count: photos.length, current: index),
                     const SizedBox(height: 18),
                   ],
-                  _ActionBar(
-                    children: [
-                      _ActionButton(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(children: [
+                      _MainButton(
                         key: const Key('photoSetDefault'),
-                        icon: photo.isDefault
-                            ? Icons.check_circle
-                            : Icons.star_outline,
-                        label: photo.isDefault
-                            ? 'Default photo'
-                            : 'Set as default',
+                        isMain: photo.isDefault,
                         running: _running == _Action.setDefault,
                         onPressed: busy || photo.isDefault
                             ? null
                             : () => _run(
                                 _Action.setDefault, widget.onSetDefault, photo),
                       ),
-                      _ActionButton(
-                        key: const Key('photoEdit'),
-                        icon: Icons.crop,
-                        label: 'Edit / Crop',
-                        running: _running == _Action.edit,
-                        onPressed: busy ? null : () => _edit(photo),
-                      ),
-                      _ActionButton(
-                        key: const Key('photoRemove'),
-                        icon: Icons.delete_outline,
-                        label: 'Remove',
-                        danger: true,
-                        running: _running == _Action.remove,
-                        onPressed: busy ? null : () => _confirmRemove(photo),
-                      ),
-                    ],
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Expanded(
+                          child: _ActionButton(
+                            key: const Key('photoEdit'),
+                            icon: Icons.crop_rounded,
+                            label: 'Edit',
+                            running: _running == _Action.edit,
+                            onPressed: busy ? null : () => _edit(photo),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _ActionButton(
+                            key: const Key('photoRemove'),
+                            icon: Icons.delete_outline_rounded,
+                            label: 'Remove',
+                            danger: true,
+                            running: _running == _Action.remove,
+                            onPressed:
+                                busy ? null : () => _confirmRemove(photo),
+                          ),
+                        ),
+                      ]),
+                    ]),
                   ),
                 ]),
               ),
@@ -280,40 +285,80 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
   }
 }
 
-/// The rounded panel holding the actions, side by side with dividers.
-class _ActionBar extends StatelessWidget {
-  const _ActionBar({required this.children});
+/// "Make main photo" (the one shown first, everywhere), or, on the main
+/// one, a quiet "Main photo" with a check.
+class _MainButton extends StatelessWidget {
+  const _MainButton(
+      {super.key,
+      required this.isMain,
+      required this.running,
+      required this.onPressed});
 
-  final List<Widget> children;
+  final bool isMain;
+  final bool running;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 480),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF111114),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
-      child: IntrinsicHeight(
-        child: Row(children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              VerticalDivider(
-                  width: 1,
-                  indent: 12,
-                  endIndent: 12,
-                  color: Colors.white.withValues(alpha: 0.12)),
-            Expanded(child: children[i]),
-          ],
-        ]),
+    if (isMain) {
+      return Container(
+        height: 52,
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          color: HuntrColors.orange.withValues(alpha: 0.14),
+          shape: StadiumBorder(
+              side:
+                  BorderSide(color: HuntrColors.orange.withValues(alpha: 0.5))),
+        ),
+        child: Semantics(
+          label: 'This is your main photo',
+          excludeSemantics: true,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.check_circle_rounded,
+                color: HuntrColors.orange, size: 20),
+            const SizedBox(width: 8),
+            Text('Main photo',
+                style: TextStyle(
+                    color: HuntrColors.orange,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+          ]),
+        ),
+      );
+    }
+    return Opacity(
+      opacity: onPressed == null && !running ? 0.5 : 1,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+            gradient: HuntrColors.accentGradient, shape: const StadiumBorder()),
+        child: FilledButton.icon(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            foregroundColor: Colors.black,
+            disabledForegroundColor: Colors.black,
+            textStyle: const TextStyle(
+                fontFamily: huntrFontFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w800),
+          ),
+          icon: running
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.5, color: Colors.black))
+              : const Icon(Icons.star_rounded, size: 20),
+          label: const Text('Make main photo'),
+        ),
       ),
     );
   }
 }
 
-/// One action: a tinted round icon with its label underneath.
+/// Edit or Remove: an outlined pill with its icon and word.
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     super.key,
@@ -332,51 +377,34 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = danger ? HuntrColors.coral : HuntrColors.orange;
+    final color = danger ? HuntrColors.coral : Colors.white;
     // Disabled actions fade, except while they run (they show a spinner).
-    final faded = onPressed == null && !running;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
-      label: label,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(18),
-        child: Opacity(
-          opacity: faded ? 0.5 : 1,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: 0.16),
-                  border: Border.all(color: color.withValues(alpha: 0.35)),
-                ),
-                alignment: Alignment.center,
-                child: running
-                    ? SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: color))
-                    : Icon(icon, color: color, size: 26),
-              ),
-              const SizedBox(height: 10),
-              Text(label,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500)),
-            ]),
-          ),
+    return Opacity(
+      opacity: onPressed == null && !running ? 0.5 : 1,
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          foregroundColor: color,
+          disabledForegroundColor: color,
+          backgroundColor: Colors.white.withValues(alpha: 0.06),
+          side: BorderSide(
+              color: danger
+                  ? HuntrColors.coral.withValues(alpha: 0.5)
+                  : Colors.white.withValues(alpha: 0.22)),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(
+              fontFamily: huntrFontFamily,
+              fontSize: 15,
+              fontWeight: FontWeight.w700),
         ),
+        icon: running
+            ? SizedBox.square(
+                dimension: 18,
+                child:
+                    CircularProgressIndicator(strokeWidth: 2.5, color: color))
+            : Icon(icon, size: 20),
+        label: Text(label),
       ),
     );
   }

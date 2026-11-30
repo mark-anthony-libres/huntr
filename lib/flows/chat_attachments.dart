@@ -250,16 +250,7 @@ Future<bool> offerAlbumTrade(BuildContext context,
   final messaging = MessagingScope.read(context)!;
   // one id per album chosen, so a retried offer is stored once
   final clientIds = <String, String>{};
-  // my offers here still waiting: those albums can't be offered again
-  // while waiting (they can be withdrawn)
-  final pending = {
-    for (final m in messaging.messagesOf(conversationId))
-      if (m.trade case final trade?
-          when trade.fromMe &&
-              trade.status == TradeStatus.pending &&
-              trade.offeredAlbum != null)
-        '${trade.offeredAlbum!.id}': trade,
-  };
+  final pending = _pendingOffers(messaging, conversationId);
   return showAlbumTrade(
     context,
     AlbumTradeScreen(
@@ -278,17 +269,37 @@ Future<bool> offerAlbumTrade(BuildContext context,
   );
 }
 
+/// My trade offers in this chat still waiting for an answer, by album id:
+/// those albums can't be offered or sent again while waiting (they can be
+/// withdrawn: Stop sharing).
+Map<String, AlbumTrade> _pendingOffers(
+        MessagingState messaging, int conversationId) =>
+    {
+      for (final m in messaging.messagesOf(conversationId))
+        if (m.trade case final trade?
+            when trade.fromMe &&
+                !trade.isShare &&
+                trade.status == TradeStatus.pending &&
+                trade.offeredAlbum != null)
+          '${trade.offeredAlbum!.id}': trade,
+    };
+
 /// Sends one of my albums as it is, nothing in return (the same album can
-/// be sent again any time).
+/// be sent again any time, except while it's offered in a trade here and
+/// waiting for an answer).
 Future<void> sendAlbum(BuildContext context,
     {required int conversationId, required Profile recipient}) async {
   final messaging = MessagingScope.read(context)!;
   // one id per album chosen while this is open, so a retry is stored once
   final clientIds = <String, String>{};
+  final pending = _pendingOffers(messaging, conversationId);
   await Navigator.of(context).push(MaterialPageRoute(
     fullscreenDialog: true,
     builder: (_) => AlbumTradeScreen(
       title: 'Send an album',
+      waiting: pending.keys.toSet(),
+      onStopWaiting: (album) =>
+          messaging.cancelTrade(conversationId, pending[album.id]!),
       intro: 'Choose an album to send to ${_name(recipient)}. Nothing comes '
           'back in return.',
       note: 'They can open it for a while after they first look at it. '

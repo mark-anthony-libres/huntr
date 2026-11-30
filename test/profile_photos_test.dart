@@ -229,8 +229,8 @@ void main() {
       await _openMe(tester, _FakePhotos(3));
       await openPhoto(tester, 2);
       expect(position(tester), '2 / 3');
-      expect(find.text('Set as default'), findsOneWidget);
-      expect(find.text('Edit / Crop'), findsOneWidget);
+      expect(find.text('Make main photo'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
       expect(find.text('Remove'), findsOneWidget);
       // full screen: the viewer covers the Me screen
       expect(find.byKey(const Key('photoViewerPages')), findsOneWidget);
@@ -276,20 +276,20 @@ void main() {
       // the same photo stays on screen, now marked Main, even though it
       // moved to the front of the list
       expect(find.byKey(const Key('photoViewerMain')), findsOneWidget);
-      expect(find.text('Default photo'), findsOneWidget);
+      expect(find.text('Main photo'), findsOneWidget);
       expect(position(tester), '1 / 2');
     });
 
     testWidgets('the default photo cannot be set again', (tester) async {
       await _openMe(tester, _FakePhotos(2));
       await openPhoto(tester, 1);
-      final button = tester
-          .widget<InkWell>(find.descendant(
+      // the main one: no button, just "Main photo"
+      expect(
+          find.descendant(
               of: find.byKey(const Key('photoSetDefault')),
-              matching: find.byType(InkWell)))
-          .onTap;
-      expect(button, isNull);
-      expect(find.text('Default photo'), findsOneWidget);
+              matching: find.byType(ButtonStyleButton)),
+          findsNothing);
+      expect(find.text('Main photo'), findsOneWidget);
     });
 
     testWidgets('removing asks first, then frees a slot', (tester) async {
