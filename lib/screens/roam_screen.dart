@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -224,6 +225,9 @@ class _RoamScreenState extends State<RoamScreen> {
         ? LatLng(roam.latitude, roam.longitude)
         : me ?? const LatLng(20, 0);
     final top = MediaQuery.paddingOf(context).top;
+    // zoomed out no further than about 46 km across
+    final widest = zoomShowing(
+        roamWidestKm, start.latitude, MediaQuery.sizeOf(context).width);
     return Scaffold(
       backgroundColor: HuntrColors.night,
       // the map, and below it (not over it: its credits stay in view) the
@@ -234,9 +238,9 @@ class _RoamScreenState extends State<RoamScreen> {
             key: const Key('roamMap'),
             controller: _map,
             center: start,
-            zoom: 11,
-            // opens on the whole circle (out far enough to see all of it)
-            minZoom: 7,
+            zoom: math.max(11, widest),
+            // opens on as much of the circle as fits in that
+            minZoom: widest,
             fit: me == null
                 ? null
                 : CameraFit.bounds(
@@ -633,6 +637,19 @@ class _Pin extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// How far across the map shows at most (zoomed out all the way).
+const roamWidestKm = 46.0;
+
+/// The zoom at which [widthPx] of map shows [km] across, at [latitude].
+double zoomShowing(double km, double latitude, double widthPx) {
+  final metresPerPixelAtZero =
+      40075016.686 * math.cos(latitude * math.pi / 180) / 256;
+  final zoom =
+      math.log(metresPerPixelAtZero * widthPx / (km * 1000)) / math.ln2;
+  // not laid out yet (no width): any zoom
+  return zoom.isFinite ? zoom : 0;
 }
 
 /// Darkens the map outside the circle (inside it, as it is): those places
