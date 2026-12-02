@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -7,6 +8,7 @@ import '../models/models.dart';
 import '../services/huntr_backend.dart';
 import '../state/app_state.dart';
 import '../state/messaging_state.dart';
+import '../widgets/chat/album_interest.dart';
 import '../widgets/nsfw_warning.dart';
 import '../widgets/photos/viewer_controls.dart';
 
@@ -20,9 +22,13 @@ import '../widgets/photos/viewer_controls.dart';
 /// comes first: nothing is fetched and no session starts until View album;
 /// Cancel (or Back) leaves with nothing started.
 class TradedAlbumViewerScreen extends StatefulWidget {
-  const TradedAlbumViewerScreen({super.key, required this.message});
+  const TradedAlbumViewerScreen(
+      {super.key, required this.message, this.ownerName});
 
   final ChatMessage message;
+
+  /// Whose album it is (e.g. Sam), for the question at its end.
+  final String? ownerName;
 
   @override
   State<TradedAlbumViewerScreen> createState() =>
@@ -105,10 +111,23 @@ class _TradedAlbumViewerScreenState extends State<TradedAlbumViewerScreen> {
     final access = _access;
     // open: the album itself, as AlbumViewerPage shows any album sent
     if (_revealed && !_expired && _error == null && access != null) {
+      final trade = widget.message.trade;
+      final messaging = _messaging;
       return AlbumViewerPage(
           name: access.name,
           items: access.items,
-          countdownPaused: access.view.countdownPaused);
+          countdownPaused: access.view.countdownPaused,
+          // not answered yet: whether I'm interested, after the last item
+          ending: trade != null &&
+                  messaging != null &&
+                  trade.status == TradeStatus.completed &&
+                  (trade.myInterest == null || trade.myInterest == 'pending')
+              ? _Interest(
+                  items: access.items,
+                  name: widget.ownerName,
+                  onAnswer: (yes) =>
+                      messaging.answerAlbumInterest(widget.message, yes))
+              : null);
     }
     return Scaffold(
       backgroundColor: Colors.black,
@@ -146,10 +165,14 @@ class AlbumViewerPage extends StatefulWidget {
       {super.key,
       required this.name,
       required this.items,
-      this.countdownPaused = false});
+      this.countdownPaused = false,
+      this.ending});
 
   final String name;
   final List<StoredAlbumItem> items;
+
+  /// One more page after the last item (e.g. whether I'm interested).
+  final Widget? ending;
 
   /// Says their timer starts when they close it (it's paused while open).
   final bool countdownPaused;
@@ -174,11 +197,13 @@ class _AlbumViewerPageState extends State<AlbumViewerPage> {
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
+    final ending = widget.ending;
+    final pages = items.length + (ending == null ? 0 : 1);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
-        title: Text(items.isEmpty
+        title: Text(items.isEmpty || _index >= items.length
             ? '“${widget.name}”'
             : '“${widget.name}” · ${_index + 1} of ${items.length}'),
         // under the title (beside it, a phone had no room for the name)
@@ -194,28 +219,32 @@ class _AlbumViewerPageState extends State<AlbumViewerPage> {
                   child: PageView.builder(
                     key: const Key('tradedAlbumPages'),
                     controller: _pages,
-                    itemCount: items.length,
+                    itemCount: pages,
                     onPageChanged: (i) => setState(() => _index = i),
-                    itemBuilder: (_, i) => Center(
-                      child: items[i].isVideo
-                          ? _Video(
-                              key: ValueKey(items[i].id),
-                              item: items[i],
-                              active: i == _index)
-                          : InteractiveViewer(
-                              child: Image.network(items[i].url,
-                                  webHtmlElementStrategy:
-                                      WebHtmlElementStrategy.fallback,
-                                  errorBuilder: (context, error, stack) =>
-                                      const _Note(
-                                          icon: Icons.broken_image_outlined,
-                                          text:
-                                              'This photo could not be loaded.')),
-                            ),
-                    ),
+                    itemBuilder: (_, i) => i >= items.length
+                        ? KeyedSubtree(
+                            key: const Key('albumEnding'), child: ending!)
+                        : Center(
+                            child: items[i].isVideo
+                                ? _Video(
+                                    key: ValueKey(items[i].id),
+                                    item: items[i],
+                                    active: i == _index)
+                                : InteractiveViewer(
+                                    child: Image.network(items[i].url,
+                                        webHtmlElementStrategy:
+                                            WebHtmlElementStrategy.fallback,
+                                        errorBuilder: (context, error, stack) =>
+                                            const _Note(
+                                                icon:
+                                                    Icons.broken_image_outlined,
+                                                text:
+                                                    'This photo could not be loaded.')),
+                                  ),
+                          ),
                   ),
                 ),
-                if (items.length > 1) ...[
+                if (pages > 1) ...[
                   if (_index > 0)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -224,7 +253,7 @@ class _AlbumViewerPageState extends State<AlbumViewerPage> {
                           tooltip: 'Previous',
                           onPressed: () => _goTo(_index - 1)),
                     ),
-                  if (_index < items.length - 1)
+                  if (_index < pages - 1)
                     Align(
                       alignment: Alignment.centerRight,
                       child: ArrowButton(
@@ -236,12 +265,160 @@ class _AlbumViewerPageState extends State<AlbumViewerPage> {
                     alignment: Alignment.bottomCenter,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 16),
-                      child: PageDots(count: items.length, current: _index),
+                      child: PageDots(count: pages, current: _index),
                     ),
                   ),
                 ],
               ]),
       ),
+    );
+  }
+}
+
+/// The album's last page, part of it: its last photo blurred behind, its
+/// photos fanned out with how many there were, then whether I'm interested
+/// (only me; they find out only on a yes), then what came of it.
+class _Interest extends StatefulWidget {
+  const _Interest({required this.items, required this.onAnswer, this.name});
+
+  final List<StoredAlbumItem> items;
+  final String? name;
+  final Future<void> Function(bool yes) onAnswer;
+
+  @override
+  State<_Interest> createState() => _InterestState();
+}
+
+class _InterestState extends State<_Interest> {
+  /// My answer, once saved (null: not yet).
+  bool? _answered;
+
+  /// A still of an item (a video's poster), if it has one.
+  static String? _still(StoredAlbumItem item) =>
+      item.thumbnailUrl ?? (item.isVideo ? null : item.url);
+
+  /// "2 photos", "3 photos and a video".
+  String get _seen {
+    final videos = widget.items.where((i) => i.isVideo).length;
+    final photos = widget.items.length - videos;
+    String count(int n, String what) => n == 1 ? 'a $what' : '$n ${what}s';
+    final parts = [
+      if (photos > 0) count(photos, 'photo'),
+      if (videos > 0) count(videos, 'video'),
+    ];
+    return 'That’s everything: ${parts.join(' and ')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stills = [
+      for (final item in widget.items)
+        if (_still(item) case final url?) url
+    ];
+    final answer = switch (_answered) {
+      null => AlbumInterestPrompt(
+          inside: true,
+          name: widget.name,
+          onAnswer: (yes) async {
+            await widget.onAnswer(yes);
+            if (mounted) setState(() => _answered = yes);
+          }),
+      true => AlbumInterestSent(inside: true, name: widget.name, onDone: () {}),
+      false => Padding(
+          key: const Key('albumInterestNobodyTold'),
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+              widget.name == null || widget.name!.trim().isEmpty
+                  ? 'Got it. Your answer stays private.'
+                  : 'Got it. ${widget.name!.trim()} won’t know.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, fontSize: 16)),
+        ),
+    };
+    return Stack(fit: StackFit.expand, children: [
+      // the album carries on behind: its last photo, blurred and dimmed
+      if (stills.isNotEmpty)
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 36, sigmaY: 36),
+          child: Image.network(stills.last,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => const SizedBox()),
+        ),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.55),
+              Colors.black.withValues(alpha: 0.8),
+            ],
+          ),
+        ),
+      ),
+      Center(
+        child: SingleChildScrollView(
+          // clear of the arrows at the sides
+          padding: const EdgeInsets.fromLTRB(44, 24, 44, 48),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (stills.isNotEmpty) _Fan(urls: stills.take(3).toList()),
+            const SizedBox(height: 16),
+            Text(_seen,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 14)),
+            const SizedBox(height: 22),
+            answer,
+          ]),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Up to three of the album's photos, fanned out like a little stack.
+class _Fan extends StatelessWidget {
+  const _Fan({required this.urls});
+
+  final List<String> urls;
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 78.0, height = 104.0;
+    final turns = switch (urls.length) {
+      1 => [0.0],
+      2 => [-0.1, 0.1],
+      _ => [-0.16, 0.0, 0.16],
+    };
+    return SizedBox(
+      width: width + (urls.length - 1) * 46,
+      height: height + 18,
+      child: Stack(alignment: Alignment.center, children: [
+        for (final (i, url) in urls.indexed)
+          Transform.translate(
+            offset: Offset((i - (urls.length - 1) / 2) * 46, i == 1 ? -6 : 0),
+            child: Transform.rotate(
+              angle: turns[i],
+              child: Container(
+                width: width,
+                height: height,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black54, blurRadius: 14)
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(url,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) =>
+                          const ColoredBox(color: Colors.white12)),
+                ),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 }

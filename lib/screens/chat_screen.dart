@@ -1125,9 +1125,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Their album of a trade; once it's closed, my card again (closing it
   /// may have started its countdown, and asks whether I'm interested).
-  Future<void> _openTheirAlbum(ChatMessage m) async {
-    await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => TradedAlbumViewerScreen(message: m)));
+  Future<void> _openTheirAlbum(ChatMessage m, String ownerName) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) =>
+            TradedAlbumViewerScreen(message: m, ownerName: ownerName)));
     final messaging = _messaging;
     if (messaging != null && m.id != null) {
       unawaited(messaging.refreshMessage(m.conversationId, m.id!));
@@ -1781,7 +1782,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             now: now,
                                             onOpenMine: _openMyAlbum,
                                             onOpenTheirs: () =>
-                                                _openTheirAlbum(m),
+                                                _openTheirAlbum(m, p.name),
                                             busy: _changingTrades
                                                 .contains(m.trade!.id),
                                             onRespond: () => answerAlbumTrade(
@@ -1807,7 +1808,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             returnOnly: true,
                                             onOpenMine: _openMyAlbum,
                                             onOpenTheirs: () =>
-                                                _openTheirAlbum(m),
+                                                _openTheirAlbum(m, p.name),
                                             onRespond: () {},
                                             onCancel: () {},
                                             wrapOffer: (card) =>
@@ -2029,11 +2030,13 @@ class _ChatScreenState extends State<ChatScreen> {
             if (!blocked && !gone && _sentInterest != null)
               AlbumInterestSent(
                   key: ValueKey('albumInterestSent-$_sentInterest'),
+                  name: p.name,
                   onDone: () => setState(() => _sentInterest = null))
             else if ((blocked || gone ? null : _interestAsked(msgs))
                 case final asked?)
               AlbumInterestPrompt(
                 key: ValueKey('albumInterestPrompt-${asked.trade!.id}'),
+                name: p.name,
                 onAnswer: (yes) => _answerInterest(asked, yes),
                 onHide: () =>
                     setState(() => _hiddenInterest.add(asked.trade!.id)),
