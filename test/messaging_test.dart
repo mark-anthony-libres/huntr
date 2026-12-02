@@ -416,6 +416,14 @@ void main() {
       expect(find.byKey(const Key('unread-1')), findsOneWidget);
       expect(find.byType(ChatScreen), findsNothing);
 
+      // the close button closes it the same way
+      await tester.longPress(find.byKey(const Key('conversation-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chatPeekClose')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chatPeek-1')), findsNothing);
+      expect(service.calls.where((c) => c.startsWith('read')), isEmpty);
+
       // Open chat opens it (and only then is it read)
       await tester.longPress(find.byKey(const Key('conversation-1')));
       await tester.pumpAndSettle();

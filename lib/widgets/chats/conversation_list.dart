@@ -361,7 +361,7 @@ class _Peek extends StatelessWidget {
   final VoidCallback? onPin;
 
   /// How many of the latest are shown.
-  static const _shown = 12;
+  static const _shown = 8;
 
   @override
   Widget build(BuildContext context) {
@@ -374,19 +374,36 @@ class _Peek extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 420, maxHeight: height * 0.7),
+        constraints: BoxConstraints(maxWidth: 420, maxHeight: height * 0.62),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // who, that it's only a look (not read), and a way out
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
             child: Row(children: [
               Avatar(profile: c.other, size: 40, showOnline: false),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(c.other.nameAndAge,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w700)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(c.other.nameAndAge,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    const Text('Not marked as read',
+                        key: Key('chatPeekNotRead'),
+                        style: TextStyle(
+                            color: HuntrColors.muted, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: const Key('chatPeekClose'),
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(false),
+                icon: const Icon(Icons.close_rounded, color: HuntrColors.muted),
               ),
             ]),
           ),
@@ -420,9 +437,14 @@ class _Peek extends StatelessWidget {
                   shrinkWrap: true,
                   // the latest at the bottom, in view
                   reverse: true,
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   children: [
-                    for (final m in shown.reversed) _PeekBubble(message: m),
+                    for (var i = shown.length - 1; i >= 0; i--)
+                      _PeekBubble(
+                          message: shown[i],
+                          // a little more room where the other one starts
+                          newSender:
+                              i > 0 && shown[i - 1].fromMe != shown[i].fromMe),
                   ],
                 );
               },
@@ -430,30 +452,45 @@ class _Peek extends StatelessWidget {
           ),
           const Divider(height: 1, color: HuntrColors.border),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Row(children: [
-              const Expanded(
-                child: Text('Not marked as read',
-                    style: TextStyle(color: HuntrColors.muted, fontSize: 13)),
-              ),
-              if (onPin case final pin?)
-                TextButton.icon(
-                  key: const Key('chatPeekPin'),
-                  onPressed: () {
-                    Navigator.of(context).pop(false);
-                    pin();
-                  },
-                  icon: Icon(
-                      conversation.pinned
-                          ? Icons.push_pin_outlined
-                          : Icons.push_pin_rounded,
-                      size: 18),
-                  label: Text(conversation.pinned ? 'Unpin' : 'Pin'),
+              if (onPin case final pin?) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('chatPeekPin'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: HuntrColors.border),
+                      minimumSize: const Size.fromHeight(46),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).pop(false);
+                      pin();
+                    },
+                    icon: Icon(
+                        conversation.pinned
+                            ? Icons.push_pin_outlined
+                            : Icons.push_pin_rounded,
+                        size: 18),
+                    label: Text(conversation.pinned ? 'Unpin' : 'Pin'),
+                  ),
                 ),
-              TextButton(
-                key: const Key('chatPeekOpen'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Open chat'),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: FilledButton(
+                  key: const Key('chatPeekOpen'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: HuntrColors.orange,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(46),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Open chat',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
               ),
             ]),
           ),
@@ -466,9 +503,12 @@ class _Peek extends StatelessWidget {
 /// One message in the preview: mine on the right, theirs on the left, as
 /// the chat list says it (a photo, a sticker, ...).
 class _PeekBubble extends StatelessWidget {
-  const _PeekBubble({required this.message});
+  const _PeekBubble({required this.message, this.newSender = false});
 
   final ChatMessage message;
+
+  /// The one before it was from the other person: a little more room.
+  final bool newSender;
 
   @override
   Widget build(BuildContext context) {
@@ -476,18 +516,16 @@ class _PeekBubble extends StatelessWidget {
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: const BoxConstraints(maxWidth: 280),
+        margin: EdgeInsets.only(top: newSender ? 10 : 3),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        constraints: const BoxConstraints(maxWidth: 250),
         decoration: BoxDecoration(
           color: mine ? HuntrColors.orange : HuntrColors.surfaceHigh,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Text(message.preview,
             style: TextStyle(
-                color: mine ? Colors.white : null,
-                fontSize: 14.5,
-                height: 1.3)),
+                color: mine ? Colors.white : null, fontSize: 14, height: 1.3)),
       ),
     );
   }
