@@ -317,13 +317,12 @@ class _InterestState extends State<_Interest> {
     ];
     final answer = switch (_answered) {
       null => AlbumInterestPrompt(
-          inside: true,
           name: widget.name,
           onAnswer: (yes) async {
             await widget.onAnswer(yes);
             if (mounted) setState(() => _answered = yes);
           }),
-      true => AlbumInterestSent(inside: true, name: widget.name, onDone: () {}),
+      true => AlbumInterestSent(name: widget.name),
       false => Padding(
           key: const Key('albumInterestNobodyTold'),
           padding: const EdgeInsets.only(top: 8),
