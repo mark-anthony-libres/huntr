@@ -30,10 +30,12 @@ class HuntrMap extends StatefulWidget {
     this.buttons = const [],
     this.layers = const [],
     this.overlays = const [],
+    this.cover,
     this.tiles,
     this.credits = true,
     this.creditsAt = AttributionAlignment.bottomLeft,
     this.onUnavailable,
+    this.darkWater = false,
     this.onReady,
     this.onMoved,
     this.onEvent,
@@ -64,6 +66,10 @@ class HuntrMap extends StatefulWidget {
   final List<Widget> layers;
   final List<Widget> overlays;
 
+  /// Over the images but under their credits (which stay in view), e.g.
+  /// shading part of the map.
+  final Widget? cover;
+
   /// The images' sources (null: [huntrMapTiles]).
   final MapTiles? tiles;
   final bool credits;
@@ -71,6 +77,9 @@ class HuntrMap extends StatefulWidget {
 
   /// None of the sources works.
   final VoidCallback? onUnavailable;
+
+  /// Its water darker than the land ([darkWaterMap]).
+  final bool darkWater;
   final ValueChanged<MapCamera>? onReady;
   final ValueChanged<MapCamera>? onMoved;
   final void Function(MapEvent event)? onEvent;
@@ -139,6 +148,8 @@ class _HuntrMapState extends State<HuntrMap> {
             credits: widget.credits,
             creditsAt: widget.creditsAt,
             onUnavailable: widget.onUnavailable,
+            darkWater: widget.darkWater,
+            cover: widget.cover,
           ),
           ...widget.layers,
         ],

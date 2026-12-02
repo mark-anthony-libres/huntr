@@ -19,6 +19,8 @@ class HuntrTileLayer extends StatefulWidget {
     this.credits = true,
     this.creditsAt = AttributionAlignment.bottomLeft,
     this.onUnavailable,
+    this.darkWater = false,
+    this.cover,
   });
 
   /// The sources (null: [huntrMapTiles]).
@@ -30,6 +32,12 @@ class HuntrTileLayer extends StatefulWidget {
 
   /// None of the sources works (the map has no images): told once.
   final VoidCallback? onUnavailable;
+
+  /// Its water darker than the land ([darkWaterMap]).
+  final bool darkWater;
+
+  /// Over the images, under the credits (filling the map).
+  final Widget? cover;
 
   @override
   State<HuntrTileLayer> createState() => _HuntrTileLayerState();
@@ -88,12 +96,18 @@ class _HuntrTileLayerState extends State<HuntrTileLayer> {
       userAgentPackageName: 'com.marklibres.huntr',
       maxNativeZoom: tiles.maxNativeZoom,
       // greys: each image itself (so nothing around the map can skip it)
-      tileBuilder: tiles.grey ? (context, tile, _) => greyMap(tile) : null,
+      tileBuilder: switch ((tiles.grey, widget.darkWater)) {
+        (true, true) => (context, tile, _) => darkWaterMap(tile),
+        (true, false) => (context, tile, _) => greyMap(tile),
+        (false, true) => (context, tile, _) => darkWaterMap(tile),
+        (false, false) => null,
+      },
     );
     return Stack(children: [
       // drawn on its own: what changes on top (markers) never makes the
       // images draw again; one colour filter for all of them
       RepaintBoundary(child: tiles.night ? nightMap(layer) : layer),
+      if (widget.cover != null) Positioned.fill(child: widget.cover!),
       if (widget.credits && tiles.attributions.isNotEmpty)
         RichAttributionWidget(
           alignment: widget.creditsAt,

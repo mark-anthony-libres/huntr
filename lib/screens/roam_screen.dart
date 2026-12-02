@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -8,23 +7,30 @@ import 'package:latlong2/latlong.dart';
 import '../models/models.dart';
 import '../services/huntr_backend.dart'
     show BackendException, SessionRejectedException;
+import '../services/map_water.dart';
 import '../services/place_search.dart';
 import '../services/services_scope.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/huntr_map.dart';
+import '../widgets/huntr_tile_layer.dart';
 import '../widgets/map_controls.dart'
     show MapButton, MapInfoPoint, MapNote, MyLocationDot, reachBounds;
 import '../widgets/roam/roaming.dart';
 
 /// How far from where I am I can roam (km) until the backend says
 /// (ROAM_REACH_KM).
-const defaultRoamReachKm = 50.0;
+const defaultRoamReachKm = 30.0;
 
 /// Makes the place naming Roam uses (tests put a fake one here).
 PlaceSearch Function() newPlaceSearch = PlaceSearch.new;
 
-/// Roam: look around somewhere near - within the roam reach (50 km) around
+/// Whether a spot is on water, where Roam can't go (tests put a fake one
+/// here).
+Future<bool> Function(double latitude, double longitude) roamOnWater =
+    (latitude, longitude) => isWaterOnMap(huntrMapTiles(), latitude, longitude);
+
+/// Roam: look around somewhere near - within the roam reach (30 km) around
 /// where I am, drawn as a circle. Move the map under
 /// the pin (let go outside the circle: back to its edge), then Roam here.
 /// While roaming, Stop roaming ends it. Pops with true when roaming
@@ -53,6 +59,9 @@ class _RoamScreenState extends State<RoamScreen> {
   /// Which naming is the latest (an older answer is dropped).
   int _nameAsked = 0;
 
+  /// The spot under the pin is on water (sea, a lake): not one to roam.
+  bool _onWater = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -79,7 +88,7 @@ class _RoamScreenState extends State<RoamScreen> {
     return mine == null ? null : LatLng(mine.latitude, mine.longitude);
   }
 
-  /// How far from where I am I can roam (the backend's, else 50 km).
+  /// How far from where I am I can roam (the backend's, else 30 km).
   double get _reachKm =>
       AppScope.read(context).roamReachKm ?? defaultRoamReachKm;
 
@@ -99,6 +108,7 @@ class _RoamScreenState extends State<RoamScreen> {
     _settling?.cancel();
     setState(() {
       _picked = null;
+      _onWater = false;
       _naming = true;
     });
     _settling = Timer(const Duration(milliseconds: 450), _nameTheSpot);
@@ -121,16 +131,24 @@ class _RoamScreenState extends State<RoamScreen> {
   Future<void> _nameTheSpot() async {
     final center = _map.camera.center;
     final asked = ++_nameAsked;
+    // whether it's water, meanwhile
+    final water = roamOnWater(center.latitude, center.longitude)
+        .catchError((Object error) {
+      debugPrint('Telling water from land failed: $error');
+      return false;
+    });
     Place? named;
     try {
       named = await _places.at(center.latitude, center.longitude);
     } catch (error) {
       debugPrint('Naming the spot failed: $error');
     }
+    final onWater = await water;
     // moved again meanwhile: the newer one's answer counts
     if (!mounted || asked != _nameAsked) return;
     setState(() {
       _naming = false;
+      _onWater = onWater;
       _picked = named ??
           Place(
               name: 'This spot',
@@ -146,7 +164,13 @@ class _RoamScreenState extends State<RoamScreen> {
     final explore = ServicesScope.exploreOf(context);
     final app = AppScope.read(context);
     final token = app.sessionToken;
-    if (place == null || explore == null || token == null || _saving) return;
+    if (place == null ||
+        _onWater ||
+        explore == null ||
+        token == null ||
+        _saving) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       final roam = await explore.startRoam(token,
@@ -224,9 +248,18 @@ class _RoamScreenState extends State<RoamScreen> {
                 ? null
                 : CameraConstraint.containCenter(
                     bounds: reachBounds(me, reachKm)),
+            // its water darker (not places to roam)
+            darkWater: true,
+            // and past the circle darker too (nor are those)
+            cover: me == null
+                ? null
+                : _OutsideCircle(
+                    key: const Key('roamOutside'),
+                    center: me,
+                    metres: reachKm * 1000),
             onEvent: _mapEvent,
-            // the spot under the pin named at once (not only once moved)
-            onReady: (_) {
+            onReady: (camera) {
+              // the spot under the pin named at once (not only once moved)
               if (_picked != null) return;
               setState(() => _naming = true);
               unawaited(_nameTheSpot());
@@ -234,11 +267,6 @@ class _RoamScreenState extends State<RoamScreen> {
             layers: [
               if (me != null) ...[
                 // where I can roam: the reach around where I am
-                // outside it, the map greyed and blurred
-                _OutsideCircle(
-                    key: const Key('roamOutside'),
-                    center: me,
-                    metres: reachKm * 1000),
                 CircleLayer(circles: [
                   CircleMarker(
                     key: const Key('roamCircle'),
@@ -315,6 +343,7 @@ class _RoamScreenState extends State<RoamScreen> {
           naming: _naming,
           me: app.myLocation,
           saving: _saving,
+          onWater: _onWater,
           roaming: roam != null,
           onRoam: _roamHere,
           onHome: _goHome,
@@ -332,6 +361,7 @@ class _PlaceCard extends StatelessWidget {
     required this.naming,
     required this.me,
     required this.saving,
+    required this.onWater,
     required this.roaming,
     required this.onRoam,
     required this.onHome,
@@ -341,6 +371,9 @@ class _PlaceCard extends StatelessWidget {
   final bool naming;
   final GeoPoint? me;
   final bool saving;
+
+  /// The spot is on water: said so, and not one to roam.
+  final bool onWater;
   final bool roaming;
   final VoidCallback onRoam;
   final VoidCallback onHome;
@@ -362,7 +395,7 @@ class _PlaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = place;
     final far = _far;
-    final ready = p != null && !naming && !saving;
+    final ready = p != null && !naming && !saving && !onWater;
     // a narrow phone: the distance under the name, the buttons one above
     // the other (each label on one line)
     final narrow = MediaQuery.sizeOf(context).width < 400;
@@ -405,70 +438,91 @@ class _PlaceCard extends StatelessWidget {
                     layoutBuilder: (current, previous) => Stack(
                         alignment: Alignment.centerLeft,
                         children: [...previous, if (current != null) current]),
-                    child: naming || p == null
-                        ? Row(
-                            key: const ValueKey('finding'),
-                            children: [
-                              if (naming) ...[
-                                const SizedBox.square(
-                                    dimension: 16,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2)),
-                                const SizedBox(width: 10),
-                              ],
-                              Flexible(
-                                child: Text(
-                                    naming
-                                        ? 'Finding the place…'
-                                        : 'Move the map to choose a spot',
-                                    key: const Key('roamPlaceName'),
-                                    style: const TextStyle(
-                                        color: HuntrColors.muted,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600)),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            key: ValueKey('${p.name}|${p.detail}'),
+                    child: onWater && !naming
+                        ? const Column(
+                            key: ValueKey('water'),
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('ROAM TO',
+                              Text('That’s water',
+                                  key: Key('roamPlaceName'),
                                   style: TextStyle(
-                                      color: HuntrColors.muted,
-                                      fontSize: 11,
-                                      letterSpacing: 0.8,
-                                      fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 2),
-                              Text(p.name,
-                                  key: const Key('roamPlaceName'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w800)),
-                              if (p.detail != null)
-                                Text(p.detail!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: HuntrColors.muted,
-                                        fontSize: 13.5)),
-                              if (narrow && far != null) ...[
-                                const SizedBox(height: 4),
-                                Text(far,
-                                    key: const Key('roamDistance'),
-                                    style: TextStyle(
-                                        color: HuntrColors.orange,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700)),
-                              ],
+                              Text('Move the pin onto land to roam there.',
+                                  key: Key('roamOnWater'),
+                                  style: TextStyle(
+                                      color: HuntrColors.muted,
+                                      fontSize: 13.5)),
                             ],
-                          ),
+                          )
+                        : naming || p == null
+                            ? Row(
+                                key: const ValueKey('finding'),
+                                children: [
+                                  if (naming) ...[
+                                    const SizedBox.square(
+                                        dimension: 16,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2)),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                        naming
+                                            ? 'Finding the place…'
+                                            : 'Move the map to choose a spot',
+                                        key: const Key('roamPlaceName'),
+                                        style: const TextStyle(
+                                            color: HuntrColors.muted,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600)),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                key: ValueKey('${p.name}|${p.detail}'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('ROAM TO',
+                                      style: TextStyle(
+                                          color: HuntrColors.muted,
+                                          fontSize: 11,
+                                          letterSpacing: 0.8,
+                                          fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 2),
+                                  Text(p.name,
+                                      key: const Key('roamPlaceName'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w800)),
+                                  if (p.detail != null)
+                                    Text(p.detail!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: HuntrColors.muted,
+                                            fontSize: 13.5)),
+                                  if (narrow && far != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(far,
+                                        key: const Key('roamDistance'),
+                                        style: TextStyle(
+                                            color: HuntrColors.orange,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700)),
+                                  ],
+                                ],
+                              ),
                   ),
                 ),
                 // how far from me (narrow: under the name)
-                if (!narrow && far != null && p != null && !naming) ...[
+                if (!narrow &&
+                    far != null &&
+                    p != null &&
+                    !naming &&
+                    !onWater) ...[
                   const SizedBox(width: 10),
                   Container(
                     key: const Key('roamDistance'),
@@ -581,21 +635,13 @@ class _Pin extends StatelessWidget {
       );
 }
 
-/// The map outside the circle greyed and blurred (inside it, as it is): a
-/// layer, over the map's images.
+/// Darkens the map outside the circle (inside it, as it is): those places
+/// can't be roamed. Over the map's images, under their credits.
 class _OutsideCircle extends StatelessWidget {
   const _OutsideCircle({super.key, required this.center, required this.metres});
 
   final LatLng center;
   final double metres;
-
-  /// Grey: each colour to its brightness.
-  static const _grey = ColorFilter.matrix([
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -603,37 +649,33 @@ class _OutsideCircle extends StatelessWidget {
     final middle = camera.latLngToScreenOffset(center);
     final east = camera
         .latLngToScreenOffset(const Distance().offset(center, metres, 90));
-    final radius = (east - middle).distance;
     return IgnorePointer(
-      child: ClipPath(
-        clipper: _Outside(middle, radius),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.compose(
-              outer: _grey, inner: ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4)),
-          child: ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
-        ),
-      ),
-    );
+        child: CustomPaint(
+            size: Size.infinite,
+            painter: _Outside(middle, (east - middle).distance)));
   }
 }
 
-/// Everything but the circle.
-class _Outside extends CustomClipper<ui.Path> {
+/// Shaded everywhere but the circle: shaded whole, then the circle cleared
+/// (a clip with a hole wasn't kept on the web: the circle got shaded too).
+class _Outside extends CustomPainter {
   _Outside(this.middle, this.radius);
 
   final Offset middle;
   final double radius;
 
   @override
-  ui.Path getClip(Size size) => ui.Path.combine(
-      // the shape itself (the even-odd rule isn't kept by every renderer:
-      // on the web the blur went inside the circle instead)
-      ui.PathOperation.difference,
-      ui.Path()..addRect(Offset.zero & size),
-      ui.Path()..addOval(Rect.fromCircle(center: middle, radius: radius)));
+  void paint(Canvas canvas, Size size) {
+    final all = Offset.zero & size;
+    canvas
+      ..saveLayer(all, Paint())
+      ..drawRect(all, Paint()..color = Colors.black.withValues(alpha: 0.55))
+      ..drawCircle(middle, radius, Paint()..blendMode = BlendMode.clear)
+      ..restore();
+  }
 
   @override
-  bool shouldReclip(_Outside old) =>
+  bool shouldRepaint(_Outside old) =>
       old.middle != middle || old.radius != radius;
 }
 

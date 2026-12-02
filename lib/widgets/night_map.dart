@@ -48,3 +48,22 @@ Widget greyMap(Widget map) => ColorFiltered(
       ]),
       child: map,
     );
+
+/// [map] in greys with its water darker than the land: water is the one
+/// tinted colour on a dark map (bluer than it is red), so how much bluer is
+/// taken off its brightness. A dark map's land (14) stays as it is, its
+/// water (44, 53, 60) comes out near black (about 10); names and roads
+/// (greys) stay as they are. Edges blend smoothly (one sum per pixel).
+Widget darkWaterMap(Widget map) {
+  // per channel: brightness, minus 2.6 x (blue - red)
+  const row = [0.2126 + 2.6, 0.7152, 0.0722 - 2.6, 0.0, 0.0];
+  return ColorFiltered(
+    colorFilter: const ColorFilter.matrix([
+      ...row,
+      ...row,
+      ...row,
+      0, 0, 0, 1, 0, //
+    ]),
+    child: map,
+  );
+}
