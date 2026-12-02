@@ -33,8 +33,6 @@ class _TradedAlbumViewerScreenState extends State<TradedAlbumViewerScreen> {
   TradedAlbumAccess? _access;
   String? _error;
   bool _expired = false;
-  int _index = 0;
-  final PageController _pages = PageController();
   Timer? _heartbeat;
   MessagingState? _messaging;
 
@@ -99,6 +97,73 @@ class _TradedAlbumViewerScreenState extends State<TradedAlbumViewerScreen> {
   @override
   void dispose() {
     _forget();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final access = _access;
+    // open: the album itself, as AlbumViewerPage shows any album sent
+    if (_revealed && !_expired && _error == null && access != null) {
+      return AlbumViewerPage(
+          name: access.name,
+          items: access.items,
+          countdownPaused: access.view.countdownPaused);
+    }
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: Colors.black, title: const Text('Album')),
+      body: SafeArea(
+        child: !_revealed
+            ? SensitiveContentCover.album(
+                coverUrl:
+                    widget.message.trade?.theirAlbum?.previews.firstOrNull?.url,
+                onView: _reveal,
+                onCancel: () => Navigator.of(context).pop())
+            : _expired
+                ? _Note(
+                    key: const Key('albumExpired'),
+                    icon: Icons.timer_off_outlined,
+                    text: _error ?? 'This album has expired.')
+                : _error != null
+                    ? _Note(
+                        icon: Icons.error_outline_rounded,
+                        text: _error!,
+                        action: TextButton(
+                            onPressed: _open, child: const Text('Try again')))
+                    : const Center(child: CircularProgressIndicator()),
+      ),
+    );
+  }
+}
+
+/// An album as the person it was sent or traded to sees it: one photo or
+/// video at a time on black, its name and "2 of 5" at the top, arrows and
+/// dots. Their album of a trade (TradedAlbumViewerScreen, once open), and
+/// my own album's "how they see it" (MyAlbumScreen's eye): the same page.
+class AlbumViewerPage extends StatefulWidget {
+  const AlbumViewerPage(
+      {super.key,
+      required this.name,
+      required this.items,
+      this.countdownPaused = false});
+
+  final String name;
+  final List<StoredAlbumItem> items;
+
+  /// Says their timer starts when they close it (it's paused while open).
+  final bool countdownPaused;
+
+  @override
+  State<AlbumViewerPage> createState() => _AlbumViewerPageState();
+}
+
+class _AlbumViewerPageState extends State<AlbumViewerPage> {
+  int _index = 0;
+  final PageController _pages = PageController();
+
+  @override
+  void dispose() {
     _pages.dispose();
     super.dispose();
   }
@@ -108,103 +173,74 @@ class _TradedAlbumViewerScreenState extends State<TradedAlbumViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final access = _access;
-    final items = access?.items ?? const <StoredAlbumItem>[];
+    final items = widget.items;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
-        title: Text(access == null
-            ? 'Album'
-            : items.isEmpty
-                ? '“${access.name}”'
-                : '“${access.name}” · ${_index + 1} of ${items.length}'),
-        actions: [
-          if (access != null && access.view.countdownPaused)
-            const _PausedNote(),
-        ],
+        title: Text(items.isEmpty
+            ? '“${widget.name}”'
+            : '“${widget.name}” · ${_index + 1} of ${items.length}'),
+        // under the title (beside it, a phone had no room for the name)
+        bottom: widget.countdownPaused ? const _PausedNote() : null,
       ),
       body: SafeArea(
-        child: !_revealed
-            ? SensitiveContentCover.album(
-                coverUrl: widget.message.trade?.theirAlbum?.previews
-                    .firstOrNull?.url,
-                onView: _reveal,
-                onCancel: () => Navigator.of(context).pop())
-            : _expired
-            ? _Note(
-                key: const Key('albumExpired'),
-                icon: Icons.timer_off_outlined,
-                text: _error ?? 'This album has expired.')
-            : _error != null
-                ? _Note(
-                    icon: Icons.error_outline_rounded,
-                    text: _error!,
-                    action: TextButton(
-                        onPressed: _open, child: const Text('Try again')))
-                : access == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : items.isEmpty
-                        ? const _Note(
-                            icon: Icons.photo_library_outlined,
-                            text: 'This album is empty.')
-                        : Stack(children: [
-                            SwipeAnyDevice(
-                              child: PageView.builder(
-                                key: const Key('tradedAlbumPages'),
-                                controller: _pages,
-                                itemCount: items.length,
-                                onPageChanged: (i) =>
-                                    setState(() => _index = i),
-                                itemBuilder: (_, i) => Center(
-                                  child: items[i].isVideo
-                                      ? _Video(
-                                          key: ValueKey(items[i].id),
-                                          item: items[i],
-                                          active: i == _index)
-                                      : InteractiveViewer(
-                                          child: Image.network(items[i].url,
-                                              webHtmlElementStrategy:
-                                                  WebHtmlElementStrategy
-                                                      .fallback,
-                                              errorBuilder: (context, error,
-                                                      stack) =>
-                                                  const _Note(
-                                                      icon: Icons
-                                                          .broken_image_outlined,
-                                                      text:
-                                                          'This photo could not be loaded.')),
-                                        ),
-                                ),
-                              ),
+        child: items.isEmpty
+            ? const _Note(
+                icon: Icons.photo_library_outlined,
+                text: 'This album is empty.')
+            : Stack(children: [
+                SwipeAnyDevice(
+                  child: PageView.builder(
+                    key: const Key('tradedAlbumPages'),
+                    controller: _pages,
+                    itemCount: items.length,
+                    onPageChanged: (i) => setState(() => _index = i),
+                    itemBuilder: (_, i) => Center(
+                      child: items[i].isVideo
+                          ? _Video(
+                              key: ValueKey(items[i].id),
+                              item: items[i],
+                              active: i == _index)
+                          : InteractiveViewer(
+                              child: Image.network(items[i].url,
+                                  webHtmlElementStrategy:
+                                      WebHtmlElementStrategy.fallback,
+                                  errorBuilder: (context, error, stack) =>
+                                      const _Note(
+                                          icon: Icons.broken_image_outlined,
+                                          text:
+                                              'This photo could not be loaded.')),
                             ),
-                            if (items.length > 1) ...[
-                              if (_index > 0)
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: ArrowButton(
-                                      icon: Icons.chevron_left,
-                                      tooltip: 'Previous',
-                                      onPressed: () => _goTo(_index - 1)),
-                                ),
-                              if (_index < items.length - 1)
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: ArrowButton(
-                                      icon: Icons.chevron_right,
-                                      tooltip: 'Next',
-                                      onPressed: () => _goTo(_index + 1)),
-                                ),
-                              Align(
-                                alignment: Alignment.bottomCenter,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: PageDots(
-                                      count: items.length, current: _index),
-                                ),
-                              ),
-                            ],
-                          ]),
+                    ),
+                  ),
+                ),
+                if (items.length > 1) ...[
+                  if (_index > 0)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ArrowButton(
+                          icon: Icons.chevron_left,
+                          tooltip: 'Previous',
+                          onPressed: () => _goTo(_index - 1)),
+                    ),
+                  if (_index < items.length - 1)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ArrowButton(
+                          icon: Icons.chevron_right,
+                          tooltip: 'Next',
+                          onPressed: () => _goTo(_index + 1)),
+                    ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: PageDots(count: items.length, current: _index),
+                    ),
+                  ),
+                ],
+              ]),
       ),
     );
   }
@@ -312,22 +348,26 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// My countdown is paused while I view.
-class _PausedNote extends StatelessWidget {
+/// My countdown is paused while I view: a line under the title.
+class _PausedNote extends StatelessWidget implements PreferredSizeWidget {
   const _PausedNote();
+
+  @override
+  Size get preferredSize => const Size.fromHeight(28);
 
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.only(right: 16),
-      child: Center(
-        child: Row(key: Key('countdownPaused'), children: [
-          Icon(Icons.timer_outlined, size: 18, color: Colors.white70),
-          SizedBox(width: 4),
-          Text('Timer starts when you close this',
-              style: TextStyle(color: Colors.white70, fontSize: 13)),
-        ]),
-      ),
+      padding: EdgeInsets.only(bottom: 8),
+      child: Row(
+          key: Key('countdownPaused'),
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.timer_outlined, size: 16, color: Colors.white70),
+            SizedBox(width: 6),
+            Text('Timer starts when you close this',
+                style: TextStyle(color: Colors.white70, fontSize: 13)),
+          ]),
     );
   }
 }

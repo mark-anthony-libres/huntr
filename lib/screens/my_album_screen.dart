@@ -7,7 +7,7 @@ import '../widgets/photo.dart';
 import '../flows/my_albums.dart';
 import '../services/services_scope.dart';
 import '../widgets/album/photo_viewer.dart';
-import 'album_screen.dart';
+import 'traded_album_viewer_screen.dart';
 import '../widgets/album/remove_dot.dart';
 import '../widgets/album/add_photo_tile.dart';
 import '../widgets/reorderable_tile.dart';
@@ -27,7 +27,6 @@ class _MyAlbumScreenState extends State<MyAlbumScreen> {
   bool _adding = false;
 
   /// Showing the album as the people it's sent to see it (read-only).
-  bool _userView = false;
 
   /// Items being changed (removed or cropped): their buttons are locked.
   final Set<String> _busy = {};
@@ -97,137 +96,130 @@ class _MyAlbumScreenState extends State<MyAlbumScreen> {
       appBar: AppBar(
         title: Text(album.name),
         actions: [
-          if (!_userView) ...[
-            IconButton(
-              tooltip: 'Rename',
-              icon: const Icon(Icons.drive_file_rename_outline),
-              onPressed: () => _rename(app, album),
-            ),
-            IconButton(
-              tooltip: 'Delete album',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _confirmDelete(context, app, album),
-            ),
-          ],
-          // switch between editing and how the people it's sent to see it
+          IconButton(
+            tooltip: 'Rename',
+            icon: const Icon(Icons.drive_file_rename_outline),
+            onPressed: () => _rename(app, album),
+          ),
+          IconButton(
+            tooltip: 'Delete album',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _confirmDelete(context, app, album),
+          ),
+          // how the person it's sent or traded to sees it: their very page
           IconButton(
             key: const Key('albumUserView'),
-            tooltip: _userView ? 'Back to editing' : 'User view',
-            isSelected: _userView,
+            tooltip: 'See it as they will',
             icon: const Icon(Icons.visibility_outlined),
-            selectedIcon: const Icon(Icons.edit_outlined),
-            onPressed: () => setState(() => _userView = !_userView),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => AlbumViewerPage(
+                    name: album.name,
+                    items: [
+                      for (final photo in album.photos)
+                        if (photo.stored != null) photo.stored!
+                    ],
+                    countdownPaused: true))),
           ),
           const SizedBox(width: 4),
         ],
       ),
-      body: _userView
-          ? AlbumGrid(
-              title: album.name,
-              photos: album.photos,
-              header: const _UserViewNote(),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(16),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            limits == null
+                ? 'Private. Only sent when you pick this album while sending or accepting a chat request. '
+                    'Hold and drag to rearrange.'
+                : 'Private. Only sent when you pick this album while sending or accepting a chat request. '
+                    'Up to ${limits.maxItems} photos and videos (videos up to ${limits.maxVideoSeconds} seconds). '
+                    'Hold and drag to rearrange.',
+            style: const TextStyle(color: HuntrColors.muted),
+          ),
+          const SizedBox(height: 14),
+          if (album.photos.isEmpty && !_adding)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('No photos or videos yet.'),
+            ),
+          LayoutBuilder(
+            builder: (context, constraints) => GridView.count(
+              // at least 3 columns; more on wide screens
+              crossAxisCount: (constraints.maxWidth / 200).floor().clamp(3, 6),
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
               children: [
-                Text(
-                  limits == null
-                      ? 'Private. Only sent when you pick this album while sending or accepting a chat request. '
-                          'Hold and drag to rearrange.'
-                      : 'Private. Only sent when you pick this album while sending or accepting a chat request. '
-                          'Up to ${limits.maxItems} photos and videos (videos up to ${limits.maxVideoSeconds} seconds). '
-                          'Hold and drag to rearrange.',
-                  style: const TextStyle(color: HuntrColors.muted),
-                ),
-                const SizedBox(height: 14),
-                if (album.photos.isEmpty && !_adding)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: Text('No photos or videos yet.'),
-                  ),
-                LayoutBuilder(
-                  builder: (context, constraints) => GridView.count(
-                    // at least 3 columns; more on wide screens
-                    crossAxisCount:
-                        (constraints.maxWidth / 200).floor().clamp(3, 6),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    children: [
-                      for (final (index, ph) in album.photos.indexed)
-                        ReorderableTile(
-                          key: Key('reorderAlbumItem-${ph.id}'),
-                          index: index,
-                          radius: 12, // PhotoArt's corners
-                          enabled: _busy.isEmpty,
-                          onMove: (from, to) => _move(app, album, from, to),
-                          child: Stack(fit: StackFit.expand, children: [
-                            GestureDetector(
-                              key: Key('albumItem-${ph.id}'),
-                              // the photo or video itself, full screen
-                              onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                      builder: (_) => PhotoViewer(
-                                          photos: album.photos,
-                                          initial: index,
-                                          title: album.name))),
-                              child: PhotoArt(
-                                  photo: ph, showLabel: ph.stored == null),
-                            ),
-                            if (_busy.contains(ph.id))
-                              const ColoredBox(
-                                color: Colors.black45,
-                                child:
-                                    Center(child: CircularProgressIndicator()),
-                              )
-                            else ...[
-                              if (ph.stored != null && !ph.stored!.isVideo)
-                                Positioned(
-                                  top: 4,
-                                  left: 4,
-                                  child: _TileButton(
-                                    key: Key('cropAlbumItem-${ph.id}'),
-                                    icon: Icons.crop,
-                                    label: 'Crop photo',
-                                    onTap: () => _crop(album, ph),
-                                  ),
-                                ),
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: RemoveDot(
-                                    key: Key('removeAlbumItem-${ph.id}'),
-                                    onTap: () => _remove(app, album, ph)),
-                              ),
-                            ],
-                          ]),
-                        ),
-                      if (_adding)
-                        const DecoratedBox(
-                          decoration:
-                              BoxDecoration(color: HuntrColors.surfaceHigh),
+                for (final (index, ph) in album.photos.indexed)
+                  ReorderableTile(
+                    key: Key('reorderAlbumItem-${ph.id}'),
+                    index: index,
+                    radius: 12, // PhotoArt's corners
+                    enabled: _busy.isEmpty,
+                    onMove: (from, to) => _move(app, album, from, to),
+                    child: Stack(fit: StackFit.expand, children: [
+                      GestureDetector(
+                        key: Key('albumItem-${ph.id}'),
+                        // the photo or video itself, full screen
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => PhotoViewer(
+                                    photos: album.photos,
+                                    initial: index,
+                                    title: album.name))),
+                        child:
+                            PhotoArt(photo: ph, showLabel: ph.stored == null),
+                      ),
+                      if (_busy.contains(ph.id))
+                        const ColoredBox(
+                          color: Colors.black45,
                           child: Center(child: CircularProgressIndicator()),
                         )
-                      else if (!full)
-                        AddPhotoTile(
-                          key: const Key('addAlbumPhoto'),
-                          label:
-                              _onBackend ? 'Add photo or video' : 'Add photo',
-                          onTap: () => _add(app, album),
+                      else ...[
+                        if (ph.stored != null && !ph.stored!.isVideo)
+                          Positioned(
+                            top: 4,
+                            left: 4,
+                            child: _TileButton(
+                              key: Key('cropAlbumItem-${ph.id}'),
+                              icon: Icons.crop,
+                              label: 'Crop photo',
+                              onTap: () => _crop(album, ph),
+                            ),
+                          ),
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: RemoveDot(
+                              key: Key('removeAlbumItem-${ph.id}'),
+                              onTap: () => _remove(app, album, ph)),
                         ),
-                    ],
+                      ],
+                    ]),
                   ),
-                ),
-                if (full) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                      'This album is full. It can hold up to ${limits.maxItems} photos and videos.',
-                      key: const Key('albumFull'),
-                      style: const TextStyle(color: HuntrColors.muted)),
-                ],
+                if (_adding)
+                  const DecoratedBox(
+                    decoration: BoxDecoration(color: HuntrColors.surfaceHigh),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (!full)
+                  AddPhotoTile(
+                    key: const Key('addAlbumPhoto'),
+                    label: _onBackend ? 'Add photo or video' : 'Add photo',
+                    onTap: () => _add(app, album),
+                  ),
               ],
             ),
+          ),
+          if (full) ...[
+            const SizedBox(height: 10),
+            Text(
+                'This album is full. It can hold up to ${limits.maxItems} photos and videos.',
+                key: const Key('albumFull'),
+                style: const TextStyle(color: HuntrColors.muted)),
+          ],
+        ],
+      ),
     );
   }
 
@@ -347,31 +339,4 @@ Future<String?> promptAlbumName(BuildContext context,
       ],
     ),
   );
-}
-
-/// Above the "user view": what it is.
-class _UserViewNote extends StatelessWidget {
-  const _UserViewNote();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: HuntrColors.active.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: HuntrColors.active.withValues(alpha: 0.4)),
-      ),
-      child: const Row(children: [
-        Icon(Icons.visibility_outlined, color: HuntrColors.active, size: 20),
-        SizedBox(width: 10),
-        Expanded(
-          child: Text(
-              'User view: this is how people see this album when you send it.',
-              style: TextStyle(color: HuntrColors.muted)),
-        ),
-      ]),
-    );
-  }
 }
