@@ -7,7 +7,7 @@ import '../../models/models.dart';
 import '../../theme.dart';
 import '../photos/cached_photo_image.dart';
 import '../profile/photo_gallery.dart'
-    show PhotoCounter, PhotoPageBars, photoCarouselEvery, photoCarouselSlide;
+    show PhotoCounter, photoCarouselEvery, photoCarouselSlide;
 import '../verified_badge.dart';
 
 /// The top of Me: my photos big (swipe through them), my story on top, my
@@ -177,14 +177,9 @@ class _MeProfileCardState extends State<MeProfileCard> {
                 onPreview: widget.onPreview,
               ),
             ),
-            // as on a profile: a bar per photo, and which one
-            if (photos.length > 1) ...[
-              Positioned(
-                left: 16,
-                right: 16,
-                top: 10,
-                child: PhotoPageBars(page: _photo, count: photos.length),
-              ),
+            // which photo (no bars along the top: the count and the
+            // thumbnails below already show it)
+            if (photos.length > 1)
               Positioned(
                 top: 22,
                 left: 12,
@@ -193,7 +188,6 @@ class _MeProfileCardState extends State<MeProfileCard> {
                     page: _photo,
                     count: photos.length),
               ),
-            ],
             Positioned(top: 22, right: 12, child: widget.story),
           ]),
         ),
