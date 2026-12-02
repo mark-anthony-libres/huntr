@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../state/messaging_state.dart';
 import '../theme.dart';
 import 'chats/chat_row_frame.dart' show UnreadCountPill;
+import 'network_photo.dart';
+import 'profile/photo_gallery.dart' show photoCarouselEvery;
 import 'roam/roaming.dart';
 import 'verified_badge.dart';
 import 'avatar.dart';
@@ -74,11 +78,20 @@ class ProfileTile extends StatelessWidget {
             children: [
               Hero(
                   tag: 'art-${profile.id}',
-                  // the stand-in picture up top, clear of the name below
-                  child: ProfileArt(
-                      profile: profile,
-                      fontSize: 34,
-                      alignment: const Alignment(0, -0.45))),
+                  // online (the green dot) with more than one photo: goes
+                  // through them; else the main one (or the stand-in picture
+                  // up top, clear of the name below)
+                  child: profile.online &&
+                          profile.photoUrls.length > 1 &&
+                          profile.backendId != null &&
+                          profile.anonymousAvatar == null
+                      ? TilePhotos(
+                          key: Key('tilePhotos-${profile.id}'),
+                          profile: profile)
+                      : ProfileArt(
+                          profile: profile,
+                          fontSize: 34,
+                          alignment: const Alignment(0, -0.45))),
               // keeps the text readable on any photo
               if (showName)
                 const DecoratedBox(
@@ -215,6 +228,99 @@ class ProfileTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Someone's photos on their Explore tile, one after another (a fade every
+/// [photoCarouselEvery]), starting a little apart from tile to tile so the
+/// grid doesn't change all at once. Only while the tile is built (on
+/// screen), Explore is the tab in front and the app is open; not when the
+/// device asks for less motion. The next photo is downloaded before it
+/// shows (then kept, so going round again costs nothing); one that can't be
+/// is left out.
+class TilePhotos extends StatefulWidget {
+  const TilePhotos({super.key, required this.profile});
+
+  final Profile profile;
+
+  @override
+  State<TilePhotos> createState() => _TilePhotosState();
+}
+
+class _TilePhotosState extends State<TilePhotos> {
+  int _index = 0;
+  Timer? _timer;
+
+  /// Photos that couldn't be downloaded: skipped.
+  final _broken = <String>{};
+
+  List<String> get _urls => widget.profile.photoUrls;
+
+  @override
+  void initState() {
+    super.initState();
+    // a little apart from tile to tile
+    final offset = (widget.profile.id.hashCode % 4) * 900;
+    _timer = Timer(Duration(milliseconds: 1500 + offset), () {
+      _next();
+      _timer = Timer.periodic(photoCarouselEvery, (_) => _next());
+    });
+  }
+
+  @override
+  void didUpdateWidget(TilePhotos old) {
+    super.didUpdateWidget(old);
+    if (_index >= _urls.length) _index = 0;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _next() async {
+    if (!mounted || _urls.length < 2) return;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if ((state != null && state != AppLifecycleState.resumed) ||
+        !TickerMode.getValuesNotifier(context).value.enabled ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    var next = (_index + 1) % _urls.length;
+    while (next != _index && _broken.contains(_urls[next])) {
+      next = (next + 1) % _urls.length;
+    }
+    if (next == _index) return;
+    final url = _urls[next];
+    var failed = false;
+    await precacheImage(
+        NetworkImage(url,
+            webHtmlElementStrategy: WebHtmlElementStrategy.fallback),
+        context,
+        onError: (_, __) => failed = true);
+    if (!mounted || next >= _urls.length || _urls[next] != url) return;
+    if (failed) {
+      _broken.add(url);
+      return;
+    }
+    setState(() => _index = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.profile;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 500),
+      // the old photo stays under the new one as it fades in
+      layoutBuilder: (current, previous) => Stack(
+          fit: StackFit.expand,
+          children: [...previous, if (current != null) current]),
+      child: NetworkPhoto(_urls[_index],
+          key: ValueKey(_urls[_index]),
+          broken: DefaultPortrait(
+              alignment: const Alignment(0, -0.45), hue: p.hue)),
     );
   }
 }
