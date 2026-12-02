@@ -116,7 +116,6 @@ class _TradedAlbumViewerScreenState extends State<TradedAlbumViewerScreen> {
       return AlbumViewerPage(
           name: access.name,
           items: access.items,
-          countdownPaused: access.view.countdownPaused,
           // not answered yet: whether I'm interested, after the last item
           ending: trade != null &&
                   messaging != null &&
@@ -162,20 +161,13 @@ class _TradedAlbumViewerScreenState extends State<TradedAlbumViewerScreen> {
 /// my own album's "how they see it" (MyAlbumScreen's eye): the same page.
 class AlbumViewerPage extends StatefulWidget {
   const AlbumViewerPage(
-      {super.key,
-      required this.name,
-      required this.items,
-      this.countdownPaused = false,
-      this.ending});
+      {super.key, required this.name, required this.items, this.ending});
 
   final String name;
   final List<StoredAlbumItem> items;
 
   /// One more page after the last item (e.g. whether I'm interested).
   final Widget? ending;
-
-  /// Says their timer starts when they close it (it's paused while open).
-  final bool countdownPaused;
 
   @override
   State<AlbumViewerPage> createState() => _AlbumViewerPageState();
@@ -206,8 +198,6 @@ class _AlbumViewerPageState extends State<AlbumViewerPage> {
         title: Text(items.isEmpty || _index >= items.length
             ? '“${widget.name}”'
             : '“${widget.name}” · ${_index + 1} of ${items.length}'),
-        // under the title (beside it, a phone had no room for the name)
-        bottom: widget.countdownPaused ? const _PausedNote() : null,
       ),
       body: SafeArea(
         child: items.isEmpty
@@ -520,30 +510,6 @@ class _Note extends StatelessWidget {
           if (action != null) ...[const SizedBox(height: 8), action!],
         ]),
       ),
-    );
-  }
-}
-
-/// My countdown is paused while I view: a line under the title.
-class _PausedNote extends StatelessWidget implements PreferredSizeWidget {
-  const _PausedNote();
-
-  @override
-  Size get preferredSize => const Size.fromHeight(28);
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(bottom: 8),
-      child: Row(
-          key: Key('countdownPaused'),
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.timer_outlined, size: 16, color: Colors.white70),
-            SizedBox(width: 6),
-            Text('Timer starts when you close this',
-                style: TextStyle(color: Colors.white70, fontSize: 13)),
-          ]),
     );
   }
 }

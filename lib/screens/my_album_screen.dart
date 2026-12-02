@@ -112,13 +112,10 @@ class _MyAlbumScreenState extends State<MyAlbumScreen> {
             tooltip: 'See it as they will',
             icon: const Icon(Icons.visibility_outlined),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => AlbumViewerPage(
-                    name: album.name,
-                    items: [
+                builder: (_) => AlbumViewerPage(name: album.name, items: [
                       for (final photo in album.photos)
                         if (photo.stored != null) photo.stored!
-                    ],
-                    countdownPaused: true))),
+                    ]))),
           ),
           const SizedBox(width: 4),
         ],

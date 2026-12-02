@@ -751,7 +751,6 @@ void main() {
       await tester.pump();
       expect(find.byType(TradedAlbumViewerScreen), findsOneWidget);
       expect(service.calls, contains('viewAlbum 30'));
-      expect(find.byKey(const Key('countdownPaused')), findsOneWidget);
       expect(find.text('“Beach” · 1 of 2'), findsOneWidget);
     });
 
@@ -771,7 +770,6 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('tradedAlbumPages')), findsOneWidget);
-      expect(find.byKey(const Key('countdownPaused')), findsOneWidget);
       // far past any deadline: still open, kept alive by heartbeats
       await tester.pump(const Duration(hours: 25));
       expect(find.byKey(const Key('tradedAlbumPages')), findsOneWidget);
